@@ -1,0 +1,57 @@
+{
+    "audit_report_name": "",
+    "project_vuln_github": "",
+    "project_fixed_github": "",
+    "findings": [
+        {
+            "title": "Incorrect emergencyWithdraw() Logic in",
+            "code": "function emergencyWithdraw ( address _token , address _receiver ) external onlyOwner {\nif ( _token == bribeManager ) {\naddress payable recipient = payable ( _receiver );\nrecipient . transfer ( address ( this ). balance );\n} else {\nIERC20 ( _token ). safeTransfer ( _receiver , IERC20 ( _token ). balanceOf ( address ( this\n}\n}",
+            "link": null,
+            "description": "The Cakepieprotocol has a CakepieBribeRewardDistributor contract that is used for distributing re-\nwards from voting. In the process of examining its emergency withdrawal logic, we notice the current\nimplementation needs to be improved.\nTo elaborate, we show below the related code snippet from the related emergencyWithdraw()\nroutine. As the name indicates, this routine is used to perform emergency withdrawal of the given\nasset from the contract. However, it mis-interprets the intention of retrieving the native coin with\nbribeManager (line 254). In other words, it should be replaced with NATIVE.\n)));\nListing 3.1: CakepieBribeRewardDistributor::emergencyWithdraw()",
+            "severity": "Low",
+            "tag": "Business Logic [7]",
+            "recommendation": "Recommendation Revisit the above logic to use NATIVEas the intention to retrieve native coin\nin the contract.\n11/19 PeckShield Audit Report #: 2023-281Public",
+            "status": "Status The issue has been ﬁxed by this commit: df7b602."
+        },
+        {
+            "title": "Improved nonReentrant Protection in PancakeV3Helper",
+            "code": "function withdrawNFT ( address _pool , uint256 _tokenId ) external {\nuint256 [] memory tokenId = toArray ( _tokenId );\nif (! _isTokenOwner ( msg . sender , tokenId )) revert TokenNotOwned ();\n\nIPancakeStaking ( pancakeStaking ). withdrawV3For ( msg . sender , _pool , _tokenId );\n\ndelete userPositionInfos [ _tokenId ];\nremoveToken ( msg. sender , _tokenId );\n\nemit NewWithdraw ( msg . sender , _pool , _tokenId );\n}",
+            "link": null,
+            "description": "A common coding best practice in Solidity is the adherence of checks-effects-interactions principle.\nThis principle is eﬀective in mitigating a serious attack vector known as re-entrancy . Via this\nparticular attack vector, a malicious contract can be reentering a vulnerable contract in a nested\nmanner. Speciﬁcally, it ﬁrst calls a function in the vulnerable contract, but before the ﬁrst instance\nof the function call is ﬁnished, second call can be arranged to re-enter the vulnerable contract by\ninvoking functions that should only be executed once. This attack was part of several most prominent\nhacks in Ethereum history, including the DAO[13] exploit, and the Uniswap/Lendf.Me hack [12].\nWe notice there are occasions where the checks-effects-interactions principle is violated. Using\nthe PancakeV3Helper as an example, the withdrawNFT() function (see the code snippet below) is\nprovided to externally call a token contract to transfer NFTasset. However, the invocation of an\nexternal contract requires extra care in avoiding the above re-entrancy . For example, the interaction\nwith the external contract (line 105) start before eﬀecting the update on internal states, hence\nviolating the principle. In this particular case, if the external contract has certain hidden logic that\nmay be capable of launching re-entrancy via the same entry function.\nListing 3.2: PancakeV3Helper::withdrawNFT()\nWhile the supported tokens in the protocol do implement rather standard ERC20 interfaces\nand their related token contracts are not vulnerable or exploitable for re-entrancy , it is important\n12/19 PeckShield Audit Report #: 2023-281Public\nto take precautions to thwart possible re-entrancy . Meanwhile, the ERC721support may naturally\nhave the built-in support for callbacks, which deserve the special attention to guard against possible\nre-entrancy .\nIn addition, the above routine can also beneﬁt from an additional check to ensure the given pool\nis valid, i.e., _checkForValidPool(msg.sender, _pool, _tokenId, false) .",
+            "severity": "Low",
+            "tag": "Time and State [8]",
+            "recommendation": "Recommendation Apply necessary reentrancy prevention by following the checks-effects-\ninteractions principle and utilizing the necessary nonReentrant modiﬁer to block possible re-entrancy .\nAlso for consistency, we suggest to do the same for the depositNFT() routine.",
+            "status": "Status The issue has been ﬁxed by this commit: df7b602."
+        },
+        {
+            "title": "Lack of CKPRatio Initialization in RewardDistributor",
+            "code": "function _handleTransfer (\naddress _pool ,\naddress _finalDestination ,\naddress _rewardToken ,\nuint256 _amount ,\nbool _isRewarder\n) internal {\n// For V2 and AML pools\nif ( _isRewarder ) {\nIERC20 ( _rewardToken ). safeIncreaseAllowance ( _finalDestination , _amount );\nIBaseRewardPool ( _finalDestination ). queueNewRewards ( _amount , _rewardToken );\n} else {\nIERC20 ( _rewardToken ). safeTransfer ( _finalDestination , _amount );\n\n// assuming only reward from V3 pool type does not go through rewarder\nuint256 CKPrewardAmount = ( _amount * CKPRatio ) / DENOMINATOR ;\n\nif ( cakepie != address (0) ) {\nIERC20 ( cakepie ). safeTransfer ( _finalDestination , CKPrewardAmount );\n\nemit RewardPaidTo (_pool , _finalDestination , address ( cakepie ),\n}\n\n}\n}",
+            "link": null,
+            "description": "The RewardDistributor contract has a key parameter CKPRatio. This parameter is used to emit Cakepie\ntokens for PancakeV3 pools . However, it comes to our attention that this CKPRatio parameter is never\ninitialized.\nIn the following, we show the code snippet from the related routine, i.e., _handleTransfer() . This\nroutine is used to send rewards to supported rewarders. This should only be called for rewards from\nPancakefor staked LPs (not revenue share nor reward for VeCake). With that, there is a need to\nproperly initialize this CKPRatio parameter. Otherwise, there is no intended extra Cakepiereward.\n13/19 PeckShield Audit Report #: 2023-281Public\nCKPrewardAmount );\nListing 3.3: RewardDistributor::_handleTransfer()",
+            "severity": "Low",
+            "tag": "Coding Practices [6]",
+            "recommendation": "Recommendation Properly initialize the CKPRatio parameter.",
+            "status": "Status The issue has been ﬁxed by this commit: 8efabdd."
+        },
+        {
+            "title": "Trust Issue of Admin Keys",
+            "code": "function config (\naddress _masterChefV3 ,\naddress _nonfungiblePositionManager ,\naddress _rewardDistributor ,\naddress _pancakeV3Helper ,\naddress _pancakeV2LPHelper ,\naddress _pancakeAMLHelper\n) external onlyOwner {\nmasterChefV3 = IMasterChefV3 ( _masterChefV3 );\nnonfungiblePositionManager = INonfungiblePositionManager (\nrewardDistributor = IRewardDistributor ( _rewardDistributor );\npancakeV3Helper = _pancakeV3Helper ;\npancakeV2LPHelper = _pancakeV2LPHelper ;\npancakeAMLHelper = _pancakeAMLHelper ;\n}\n\nfunction setVoteManager ( address _newVoteManager ) external onlyOwner {\naddress oldVoteManager = voteManager ;\nvoteManager = _newVoteManager ;\n\nemit VoteManagerSet ( oldVoteManager , _newVoteManager );\n}\n\nfunction setAllowedOperator ( address _operator , bool _active ) external onlyOwner {\nallowedOperator [ _operator ] = _active ;\nemit AllowedOperatorSet ( _operator , _active );\n}",
+            "link": null,
+            "description": "In the Cakepieprotocol, there is a privileged account, i.e., owner, that plays a critical role in governing\nand regulating the protocol-wide operations (e.g., pause/unpause protocol, conﬁgure reward multipli-\ners). Our analysis shows that this privileged account needs to be scrutinized. In the following, we use\nthe PancakeStakingBaseUpg contract as an example and show the representative functions potentially\naﬀected by the privileges of the owneraccount.\n_nonfungiblePositionManager );\n14/19 PeckShield Audit Report #: 2023-281Public\nListing 3.4: Example Privileged Operation in PancakeStakingBaseUpg\nWe understand the need of the privileged functions for contract maintenance, but at the same\ntime the extra power to the ownermay also be a counter-party risk to the protocol users. It is\nworrisome if the privileged owneraccount is a plain EOA account. Note that a multi-sig account\ncould greatly alleviate this concern, though it is still far from perfect. Speciﬁcally, a better approach\nis to eliminate the administration key concern by transferring the role to a community-governed DAO.",
+            "severity": "Medium",
+            "tag": "Security Features [5]",
+            "recommendation": "Recommendation Promptly transfer the privileged account to the intended DAO-like governance\ncontract. All changed to privileged operations may need to be mediated with necessary timelocks.\nEventually, activate the normal on-chain community-based governance life-cycle and ensure the in-\ntended trustless nature and high-quality distributed governance.",
+            "status": "Status This issue has been mitigated as the team conﬁrms the use of a multi-sig for all admin"
+        },
+        {
+            "title": "Revisited Upgrade Logic in TransparentUpgradeableproxy",
+            "code": "function submitUpgrade ( address newImplementation ) external ifAdmin {\nnextImplementation = newImplementation ;\ntimelockEndForUpgrade = block . timestamp + timelockLength ;\n}",
+            "link": null,
+            "description": "To facilitate the protocol upgrade, Cakepiemakes use of TransparentUpgradeableProxy to deploy actual\nback-end implementation behind the front-end proxy. Moreover, the front-end proxy has the added\n15/19 PeckShield Audit Report #: 2023-281Public\nsupport of a timelock to avoid sudden upgrade or mitigate potential admin risk. While examining\nthe timelock support, we notice the implementation needs to be improved.\nTo elaborate, we show below the related code snippet from the submitUpgrade() routine. As the\nname indicates, this routine is used to submit the upgrade request. However, this request is never\nhonored by validating the ugprade timelock timelockEndForUpgrade (line 38). As a result, the current\nimplementation still allows for instant upgrade of the back-end implementation.\nListing 3.5: TransparentUpgradeableproxy::submitUpgrade()",
+            "severity": "Low",
+            "tag": "Business Logic [7]",
+            "recommendation": "Recommendation Revisit the above logic to make use of timelockEndForUpgrade to upgrade\nthe contract implementation.",
+            "status": "Status The issue has been resolved as the team conﬁrms it is part of design."
+        }
+    ]
+}

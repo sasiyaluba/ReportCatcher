@@ -1,0 +1,27 @@
+{
+    "audit_report_name": "",
+    "project_vuln_github": "",
+    "project_fixed_github": "",
+    "findings": [
+        {
+            "title": "Trust Issue Of Admin Keys",
+            "code": "function mint ( address to , uint256 amount ) external onlyAuth returns ( bool ) {\n_mint (to , amount );\nreturn true ;\n}\n\nfunction burn ( address from , uint256 amount ) external onlyAuth returns ( bool ) {\nrequire ( from != address (0) , \" AnyswapV3ERC20 : address (0 x0)\");\n_burn (from , amount );\nreturn true ;\n}\n\nfunction Swapin ( bytes32 txhash , address account , uint256 amount ) public onlyAuth\n_mint ( account , amount );\nemit LogSwapin ( txhash , account , amount );\nreturn true ;\n}\n\nfunction Swapout ( uint256 amount , address bindaddr ) public returns ( bool ) {\nrequire (! _vaultOnly , \" AnyswapV4ERC20 : onlyAuth \");\nrequire ( bindaddr != address (0) , \" AnyswapV3ERC20 : address (0 x0)\");\n_burn ( msg . sender , amount );\nemit LogSwapout ( msg . sender , bindaddr , amount );\nreturn true ;\n}",
+            "link": null,
+            "description": "Inthe AnyswapV5ERC20 contract, thereisaprivileged vaultaccountthatplaysacriticalroleingoverning\nand regulating the protocol-wide operations (e.g., conﬁguring various system parameters). In the\nfollowing, we show the representative functions potentially aﬀected by the privilege of the vault\naccount.\nreturns ( bool ) {\n11/15 PeckShield Audit Report #: 2021-244Public\nListing 3.1: AnyswapV5ERC20::mint()&&burn()&&Swapin()&&Swapout()\nWe emphasize that the privilege assignment may be necessary and consistent with the protocol\ndesign. However, itisworrisomeiftheprivileged vaultaccountisnotgovernedbya DAO-likestructure.\nNote that a compromised account would allow the attacker to modify a number of sensitive system\nparameters, which directly undermines the assumption of the AnyswapV5ERC20 design.",
+            "severity": "Low",
+            "tag": "Security Features [3]",
+            "recommendation": "Recommendation Promptly transfer the privileged account to the intended DAO-like governance\ncontract. All changed to privileged operations may need to be mediated with necessary timelocks.\nEventually, activate the normal on-chain community-based governance life-cycle and ensure the in-\ntended trustless nature and high-quality distributed governance.",
+            "status": "StatusThisissuehasbeenconﬁrmedbytheteam. Afterthecontractdeployment, the initVault"
+        },
+        {
+            "title": "Improved Validation Of Function Arguments",
+            "code": "function setVault ( address _vault ) external onlyVault {\npendingVault = _vault ;\ndelayVault = block . timestamp + delay ;\n}",
+            "link": null,
+            "description": "The setVault() functioninthe AnyswapV5ERC20 contractisusedtotransfertheprivileged vaultaccount\nto another address. However, it comes to our attention that the new privileged vaultaccount\nspeciﬁed by the input _vaultparameter is directly stored into the pendingVault storage variable\nwithout any validation. This is reasonable under the assumption that the _vaultparameter is always\ncorrectly provided. However, in the unlikely situation, if address(0) is improperly provided, the\nprivileged account may be forever lost, which might be devastating for AnyswapV5ERC20 operation and\nmaintenance.\n12/15 PeckShield Audit Report #: 2021-244Public\nListing 3.2: AnyswapV5ERC20::setVault()",
+            "severity": "Informational",
+            "tag": "Coding Practices [4]",
+            "recommendation": "Recommendation Validate the input _vaultparameter of the setVault() function.",
+            "status": "Status The issue has been conﬁrmed by the team. The team decides to leave it as is."
+        }
+    ]
+}

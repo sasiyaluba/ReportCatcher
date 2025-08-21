@@ -1,0 +1,67 @@
+{
+    "audit_report_name": "",
+    "project_vuln_github": "",
+    "project_fixed_github": "",
+    "findings": [
+        {
+            "title": "Suggested Use Of Safemath In init()",
+            "code": "function init () external onlyGovernance {\nrequire (! finalized , \"F\");\nfinalized = true ;\nint24 baseThreshold = tickSpacing * ISorbettoStrategy ( strategy ).\n( uint160 sqrtPriceX96 , int24 currentTick , , , , , ) = pool03 . slot0 ();\nint24 tickFloor = PoolVariables . floor ( currentTick , tickSpacing );\n\ntickLower = tickFloor - baseThreshold ;\ntickUpper = tickFloor + baseThreshold ;\nuniversalMultiplier = PriceMath . token0ValuePrice ( sqrtPriceX96 ,\n}",
+            "link": null,
+            "description": "The SorbettoFragola protocol allows the governance to set the tickLower and tickUpper for investors\nwhen they try to provide the liquidity in the pool. With that, the protocol retrieves the currentTick ,\nadds the baseThreshold to compute the tickUpper , and subtracts the baseThreshold to compute the\ntickLower . And the protocol uses the tickRangeMultiplier set by the governance to multiply the\ntickSpacing to get the baseThreshold .\nDuring our analysis, we notice potential overﬂow and underﬂow issues in the above calculation.\nIn the following, we list the related init()function.\ntickRangeMultiplier ();\ntoken0DecimalPower );\nListing 3.1: SorbettoFragola::init()\n10/19 PeckShield Audit Report #: 2021-167Public\nThe problem is introduced when the multiplication of tickSpacing and tickRangeMultiplier is\nlarger than 24 bits, which leads to an overﬂow. Besides, when calculating tickLower and tickUpper ,\nif the tickFloor is smaller than the baseThreshold , an underﬂow occurs. And if the sum of tickFloor\nand baseThreshold is large enough, an overﬂow occurs.",
+            "severity": "Medium",
+            "tag": "Coding Practices [7]",
+            "recommendation": "Recommendation Use Safemath for all the calculations in the above init()function.",
+            "status": "Status This issue has been addressed by the following commit: 6201770."
+        },
+        {
+            "title": "Two-Step Transfer Of Privileged Account Ownership",
+            "code": "/**\n* @notice Governance address is not updated until the new governance\n* address has called ‘ acceptGovernance () ‘ to accept this responsibility .\n*/\nfunction acceptGovernance () external {\nrequire ( msg . sender == pendingGovernance , \"PG\");\ngovernance = msg . sender ;\n}",
+            "link": null,
+            "description": "Meaningful events are an important part in smart contract design as they can not only greatly expose\nthe runtime dynamics of smart contracts, but also allow for better understanding about their behavior\nand facilitate oﬀ-chain analytics. Events can be emitted in a number of scenarios. One particular\ncase is when system-wide parameters or settings are being changed.\nIn the following, we list below the acceptGovernance() function.\nListing 3.2: SorbettoStrategy::acceptGovernance()\nThe current implementation provides a two-step transfer of the privileged account ( governance ).\nThe ﬁrst step initiates the governance update intent and the second step accepts and materializes\nthe update. Both steps should be executed in two separate transactions. This is explicitly designed\nto prevent unintentional errors in the owner transfer process. However, there is no event emitted\nhere to record the change of the governance . As an essential account for the protocol-level safety\nand operation, we suggest to update the changes with the event. Also, we suggest to set the\npendingGovernance toaddress(0) once the transfer of the governance is done.\n11/19 PeckShield Audit Report #: 2021-167Public",
+            "severity": "Informational",
+            "tag": "Coding Practices [7]",
+            "recommendation": "Recommendation Addtheeventtorecordthetransferofthe governance andsetthe pendingGovernance\ntoaddress(0) after the transfer done.",
+            "status": "Status This issue has been addressed by the following commit: 6201770."
+        },
+        {
+            "title": "Logic Error In _calcShare()",
+            "code": "// Calcs user share depending on deposited amounts\nfunction _calcShare ( uint256 amount0Desired , uint256 amount1Desired )\ninternal\nview\nreturns (\nuint256 shares\n)\n{\nshares = amount0Desired . mul ( universalMultiplier ). unsafeDiv ( token1DecimalPower ).\nadd ( amount1Desired . mul (1 e12 )); // Mul (1 e12 ) Recalculated to match precisions\n}",
+            "link": null,
+            "description": "The SorbettoFragola protocol gathers the funds from investors together to provide liquidity to the\nspeciﬁc pool in Uniswap V3 . Once the user calls the deposit() to transfer token0and token1to the\npool, the SorbettoFragola smart contract will mint a certain amount of ERC20tokens as a proof of\nshare.\nHowever, there is a logic error in the calculation of the share. In the following, we list below the\n_calcShare() function.\nListing 3.3: SorbettoFragola::_calcShare()\nThe protocol derives the price of the token0from the pool in a certain time, and uses the ﬁxed\nprices of the token0and the token1to calculate the value of them based on the amount provided by\nthe user. In fact, the share is the sum of value of the token0and the token1. The purpose of this\ndesign is to make sure users come with same amount of tokens receiving the same amount of the\nshare at anytime. However, as the price of the token0ﬂoats greatly, when the price of the token0is\nhigher than the ﬁxed price set in the protocol, it is unfair for other users to deposit the same amount\noftoken0but get the same share.\n12/19 PeckShield Audit Report #: 2021-167Public",
+            "severity": "Low",
+            "tag": "Coding Practices [7]",
+            "recommendation": "Recommendation Calculate the share based on the liquidity from the user.",
+            "status": "Status This issue has been addressed by the following commit: e45e07f."
+        },
+        {
+            "title": "Trust Issue of Admin Keys",
+            "code": "/// @inheritdoc ISorbettoFragola\nfunction withdraw ( uint256 shares )\nexternal override nonReentrant checkDeviation\nupdateVault ( msg. sender ) returns ( uint256 amount0 , uint256 amount1 )\n{\nrequire ( shares > 0, \"S\");\n\n\n( amount0 , amount1 ) = pool03 . burnLiquidityShare ( tickLower , tickUpper ,\ntotalSupply () , shares , msg . sender );\n\n// Burn shares\n_burn ( msg . sender , shares );\nemit Withdraw (msg. sender , shares , amount0 , amount1 );\n}",
+            "link": null,
+            "description": "In the SorbettoFragola smart contract, there is a privileged governance account that plays a criti-\ncal role in governing and regulating the protocol-wide operations (e.g., conﬁguring various system\nparameters).\nIn the following, we show the representative function potentially aﬀected by the privilege of the\nuntrusted governance .\nListing 3.4: SorbettoFragola::withdraw()\nWe emphasize that the privilege assignment may be necessary and consistent with the protocol\ndesign. However, it is worrisome if the governance is not governed by a DAO-like structure. The\ndiscussion with the team has conﬁrmed that this privileged account will be managed by a multi-sig\naccount. Note that a compromised governance account would allow the attacker to modify a number\nof sensitive system parameters, which directly undermines the assumption of the SorbettoFragola\ndesign.\n13/19 PeckShield Audit Report #: 2021-167Public",
+            "severity": "Medium",
+            "tag": "Security Features [6]",
+            "recommendation": "Recommendation Promptly transfer the privileged account to the intended DAO-like governance\ncontract. All changed to privileged operations may need to be mediated with necessary timelocks.\nEventually, activate the normal on-chain community-based governance life-cycle and ensure the in-\ntended trustless nature and high-quality distributed governance.",
+            "status": "Status This issue has been conﬁrmed."
+        },
+        {
+            "title": "Incorrect Amount Calculation In burnLiquidityShare()",
+            "code": "function burnLiquidityShare (\nIUniswapV3Pool pool ,\nint24 tickLower ,\nint24 tickUpper ,\nuint256 totalSupply ,\nuint256 share ,\naddress to\n) internal returns ( uint256 amount0 , uint256 amount1 ) {\nrequire ( totalSupply > 0, \"TS\");\nuint128 liquidityInPool = pool . positionLiquidity ( tickLower , tickUpper );\nuint256 liquidity = uint256 ( liquidityInPool ). mul( share ) / totalSupply ;\n\n\nif ( liquidity > 0) {\n( amount0 , amount1 ) = pool . burn ( tickLower , tickUpper , liquidity . toUint128 ());\n\nif ( amount0 > 0 || amount1 > 0) {\n// collect liquidity share\n( amount0 , amount0 ) = pool . collect (\nto ,\ntickLower ,\ntickUpper ,\namount0 . toUint128 () ,\namount1 . toUint128 ()\n);\n}\n}\n}",
+            "link": null,
+            "description": "The SorbettoFragola protocol allows users to withdraw their funds from the pool by calling the\nwithdraw() function. The logic behind this implementation is to compute the total liquidity in the\nposition set by the governance at the very beginning. Then, based on the percentage of the share\nto the total share owned by the user, it further derives the amount of the liquidity that belongs to\nthe user. After this, the protocol removes this part of the liquidity from the pool, and transfers the\ntokens back to the user. The logic is valid, though there exists a calculation error in this process.\nIn the following, we list below the burnLiquidityShare() function.\n14/19 PeckShield Audit Report #: 2021-167Public\nListing 3.5: PoolActions::burnLiquidityShare()\nAs we can see in the above function, when the contract calls the collect() function from the\npool, the outputs are amount0and amount0(line 44). The amount0here represents the amount of\ntoken0. However, the purpose of the collect() function is to transfer the exact amount of the token0\nand the token1to the user, so the outputs here should be amount0and amount1.",
+            "severity": "Medium",
+            "tag": "Coding Practices [7]",
+            "recommendation": "Recommendation Revise the statement of (amount0, amount0)= pool.collect() to(amount0,\namount1)= pool.collect()",
+            "status": "Status This issue has been addressed by the following commit: 6201770."
+        },
+        {
+            "title": "Reentrancy Risk In MultisigWallet::execute()",
+            "code": "function collectFees ( uint256 amount0 , uint256 amount1 ) external updateVault ( msg .\nUserInfo storage user = userInfo [ msg . sender ];\n\nrequire ( user . token0Rewards >= amount0 , \"A0\");\nrequire ( user . token1Rewards >= amount1 , \"A1\");\n\nuint256 balance0 = _balance0 ();\nuint256 balance1 = _balance1 ();\n\nif ( balance0 >= amount0 && balance1 >= amount1 ) {\n\nif ( amount0 > 0) pay ( token0 , address ( this ), msg .sender , amount0 );\nif ( amount1 > 0) pay ( token1 , address ( this ), msg .sender , amount1 );\n}\nelse {\n\nuint128 liquidity = pool03 . liquidityForAmounts ( amount0 , amount1 , tickLower ,\n( amount0 , amount1 ) = pool03 . burnExactLiquidity ( tickLower , tickUpper ,\n}\nuser . token0Rewards = user . token0Rewards . sub ( amount0 );\nuser . token1Rewards = user . token1Rewards . sub ( amount1 );\nemit RewardPaid ( msg . sender , amount0 , amount1 );\n}",
+            "link": null,
+            "description": "A common coding best practice in Solidity is the adherence of checks-effects-interactions principle.\nThis principle is eﬀective in mitigating a serious attack vector known as re-entrancy . Via this\nparticular attack vector, a malicious contract can be reentering a vulnerable contract in a nested\nmanner. Speciﬁcally, it ﬁrst calls a function in the vulnerable contract, but before the ﬁrst instance\nof the function call is ﬁnished, second call can be arranged to re-enter the vulnerable contract by\ninvoking functions that should only be executed once. This attack was part of several most prominent\nhacks in Ethereum history, including the DAO[12] exploit, and the recent Uniswap/Lendf.Me hack [11].\nWe notice there are several occasions the checks-effects-interactions principle is violated. Note\nthecollectFees() function (see the code snippet below) is provided to externally call a token contract\nto transfer assets. However, the invocation of an external contract requires extra care in avoiding\nthe above re-entrancy .\n15/19 PeckShield Audit Report #: 2021-167Public\nApparently, the interaction with the external contract (lines 503*504 ) starts before eﬀecting the\nupdate on internal states (lines 511 * 512 ), hence violating the principle. In this particular case, if\nthe external contract has certain hidden logic that may be capable of launching re-entrancy via the\nvery same collectFees() function.\nsender ) {\ntickUpper );\nliquidity , msg . sender );\nListing 3.6: SorbettoFragola::collectFees()",
+            "severity": "Medium",
+            "tag": "Coding Practices [7]",
+            "recommendation": "Recommendation Add the nonReentrant modiﬁer to prevent reentrancy.",
+            "status": "Status The issue has been addressed by the following commit: 6201770."
+        }
+    ]
+}

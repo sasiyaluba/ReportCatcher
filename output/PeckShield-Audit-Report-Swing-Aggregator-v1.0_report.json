@@ -1,0 +1,47 @@
+{
+    "audit_report_name": "",
+    "project_vuln_github": "",
+    "project_fixed_github": "",
+    "findings": [
+        {
+            "title": "Possible Stealing of Funds From Approving Users",
+            "code": "function swapExternal (\nIERC20 srcToken ,\nDataTypes . SplitSwapInfo memory splitSwapData\n) external {\nrequire (\nmsg . sender == address ( this ),\n\" Msg . sender can be contract it self \"\n);\n\nif ( splitSwapData . spender == address (0) && ! srcToken . isETH ()) {\n// Manually transfer instead of approve\nsrcToken . universalTransfer (\nsplitSwapData . swapContract ,\nsplitSwapData . amount\n);\n} else {\nsrcToken . universalApprove (\nsplitSwapData . spender ,\nsplitSwapData . amount\n);\n}\n( bool success , ) = splitSwapData . swapContract . call {\nvalue : srcToken . isETH () ? splitSwapData . amount : 0\n}( splitSwapData . swapData );\n\nrequire ( success , \" External swap failed \");\n}",
+            "link": null,
+            "description": "The Swing Aggregator protocol has a number of bridge contracts that are provided to seamlessly\ninteract with various cross-chain solutions. In the process of examining these bridge contracts, we\nnotice a need of validating and whitelisting the calling targets so that no user funds will be at risk.\n11/18 PeckShield Audit Report #: 2024-192Public\nListing 3.1: SwapRouter::swapExternal()\nTo elaborate, we show above an example SwapRouter contract and its swapExternal() function.\nAs the name indicates, this function is used to call an example contract given as splitSwapData.\nswapContract and ensure the call is successful. However, the calling target is not validated, which\nmaybeexploitedtodrainfundsfromuserswhohaveapprovedfundstothis SwapRouter contract. Note\nthis issue aﬀects a number of existing bridge contracts, including SwitchAcross ,SwitchCelerSender/\nReceiver, and others.",
+            "severity": "Critical",
+            "tag": "Security Features [4]",
+            "recommendation": "Recommendation Improve the above logic to ensure the calling targets are whitelisted and\nproperly validated.",
+            "status": "Status The issue has been ﬁxed by the following PRs: 226and 243."
+        },
+        {
+            "title": "Possible Unsafe Calculation Logic in SwitchView",
+            "code": "function calculate ( CalculateArgs memory args ) public view returns ( uint256 [] memory\nreturn _calculate (\nargs . fromToken ,\nargs . destToken ,\nargs . factory ,\n_linearInterpolation ( args . amount , args . parts )\n);\n}\nfunction _calculate (\nIERC20 fromToken ,\nIERC20 destToken ,\nIUniswapFactory factory ,\nuint256 [] memory amounts\n)\ninternal\nview\nreturns ( uint256 [] memory rets )\n{\nrets = new uint256 []( amounts . length );\n\nIERC20 fromTokenReal = fromToken . isETH () ? weth : fromToken ;\nIERC20 destTokenReal = destToken . isETH () ? weth : destToken ;\nIUniswapExchange exchange = factory . getPair ( fromTokenReal , destTokenReal );\nif ( address ( exchange ) != address (0)) {\nuint256 fromTokenBalance = fromTokenReal . universalBalanceOf ( address ( exchange\nuint256 destTokenBalance = destTokenReal . universalBalanceOf ( address ( exchange\nfor ( uint i = 0; i < amounts . length ; i ++) {\nrets [i] = _calculateUniswapFormula ( fromTokenBalance , destTokenBalance ,\n}\nreturn rets ;\n}\n}",
+            "link": null,
+            "description": "The Swing Aggregator protocol has a helper contract SwitchView that facilitates the calculation of\nreturn amount after various swap operations. While reviewing the return amount calculation, we\nnotice current calculation may not be safe.\nFor example, if we examine closely the calculate() routine, it has a rather straightforward logic in\ncomputing the output token amount after the expected swap. We notice the calculation is delegated\ntoaninternalhelperroutine _calculate() , whichreliesonthetokenbalancesoftheswappair exchange\n(line 232). Note the pair’s token balances may be easily impacted by ﬂashloans or simple donation,\nwhich makes the output amount calculation unreliable.\nrets ) {\n12/18 PeckShield Audit Report #: 2024-192Public\nListing 3.2: SwitchView::calculate()\n));\n));\namounts [i]);\nListing 3.3: SwitchView::_calculate()",
+            "severity": "Low",
+            "tag": "Coding Practices [5]",
+            "recommendation": "Recommendation Revisit the above logic with necessary slippage enforcement to ensure the\noutput amount calculation is reliable and safe.",
+            "status": "Status This issue has been conﬁrmed."
+        },
+        {
+            "title": "Improved Validation on Protocol Arguments",
+            "code": "function setPathCount ( uint256 _pathCount ) external onlyOwner {\npathCount = _pathCount ;\nemit PathCountSet ( _pathCount );\n}\n\nfunction setPathSplit ( uint256 _pathSplit ) external onlyOwner {\npathSplit = _pathSplit ;\nemit PathSplitSet ( _pathSplit );\n}\n\nfunction setFactories ( address [] memory _factories ) external onlyOwner {\ndexCount = _factories . length ;\nfor ( uint256 i = 0; i < _factories . length ; i ++) {\nfactories . push ( _factories [i]);\n}\nemit FactoriesSet ( _factories );\n}",
+            "link": null,
+            "description": "DeFiprotocolstypicallyhaveanumberofsystem-wideparametersthatcanbedynamicallyconﬁgured\non demand. The Swing Aggregator protocol is no exception. Speciﬁcally, if we examine the SwapRouter\ncontract, it has deﬁned a number of protocol-wide risk parameters, such as pathCount and dexCount.\nIn the following, we show the corresponding routines that allow for their changes.\nListing 3.4: SwapRouter::setFactories()\nThese parameters deﬁne various aspects of the protocol operation and maintenance and need\nto exercise extra care when conﬁguring or updating them. Our analysis shows the update logic on\nthese parameters can be improved by applying more rigorous sanity checks. Based on the current\nimplementation, certaincornercasesmayleadtoanundesirableconsequence. Forexample, theabove\nsetFactories() routine needs to update dexCount asdexCount += _factories.length; , not current\ndexCount += _factories.length; (line 412). Note the same issue also aﬀects another routine, i.e.,\nSwitchRoot::setFactories() .",
+            "severity": "Medium",
+            "tag": "Coding Practices [5]",
+            "recommendation": "Recommendation Validate any changes regarding these system-wide parameters to ensure\nthey fall in an appropriate range.\n14/18 PeckShield Audit Report #: 2024-192Public",
+            "status": "Status The issue has been ﬁxed by the following PR: 225."
+        },
+        {
+            "title": "Trust Issue of Admin Keys",
+            "code": "function setReward ( address _reward ) external onlyOwner {\nreward = _reward ;\nemit RewardSet ( _reward );\n}\nfunction setFeeCollector ( address _feeCollector ) external onlyOwner {\nfeeCollector = _feeCollector ;\nemit FeeCollectorSet ( _feeCollector );\n}\nfunction setMaxPartnerFeeRate ( uint256 _maxPartnerFeeRate ) external onlyOwner {\nrequire ( _maxPartnerFeeRate <= 5000 , \" too large \");\nmaxPartnerFeeRate = _maxPartnerFeeRate ;\nemit MaxPartnerFeeRateSet ( _maxPartnerFeeRate );\n}\nfunction setDefaultSwingCut ( uint256 _defaultSwingCut ) external onlyOwner {\ndefaultSwingCut = _defaultSwingCut ;\nemit DefaultSwingCutSet ( _defaultSwingCut );\n}\nfunction setSwitchEvent ( ISwitchEvent _switchEvent ) external onlyOwner {\nswitchEvent = _switchEvent ;\nemit SwitchEventSet ( _switchEvent );\n}\nfunction whitelistDEX ( address _dex , bool _whitelisted ) external onlyOwner {\n_whitelistDEX (_dex , _whitelisted );\n}",
+            "link": null,
+            "description": "The Swing Aggregator protocol has a privileged account, i.e., owner, that plays a critical role in\ngoverning and regulating the protocol-wide operations (e.g., conﬁgure protocol-wide risk parameters,\nwhitelist DEC engines, and execute privileged operations). It also has the privilege to control or\ngovern the ﬂow of assets among various protocol components. In the following, we examine the\nprivileged account and related privileged accesses in current contracts.\n15/18 PeckShield Audit Report #: 2024-192Public\nListing 3.5: Example Privileged Operations in SwitchV2\nWe understand the need of the privileged functions for proper contract operations, but at the\nsame time the extra power to these privileged accounts may also be a counter-party risk to the\ncontract users. Therefore, we list this concern as an issue here from the audit perspective and highly\nrecommend making these privileges explicit or raising necessary awareness among protocol users.",
+            "severity": "Medium",
+            "tag": "Security Features [4]",
+            "recommendation": "Recommendation Promptly transfer the ownerprivilege to the intended DAO-like governance\ncontract. And activate the normal on-chain community-based governance life-cycle and ensure the\nintended trustless nature and high-quality distributed governance.",
+            "status": "Status This issue has been mitigated with the use of a multisig as the admin."
+        }
+    ]
+}

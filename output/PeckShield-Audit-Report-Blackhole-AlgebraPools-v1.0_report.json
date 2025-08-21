@@ -1,0 +1,97 @@
+{
+    "audit_report_name": "",
+    "project_vuln_github": "https://github.com/BlackHoleDEX/SmartContracts.git/commit/8585039",
+    "project_fixed_github": "",
+    "findings": [
+        {
+            "title": "Incorrect Proposal Cancellation Logic in BlackGovernor",
+            "code": "function cancel (\naddress [] memory targets ,\nuint256 [] memory values ,\nbytes [] memory calldatas ,\nbytes32 epochTimeHash\n) public virtual override returns ( uint256 proposalId ) {\naddress proposer = _msgSender ();\nuint256 _proposalId = hashProposal (\ntargets ,\nvalues ,\ncalldatas ,\nepochTimeHash\n);\nrequire (\nstate ( proposalId ) == ProposalState . Pending ,\n\" Governor : too late to cancel \"\n);\nrequire (\nproposer == _proposals [ _proposalId ]. proposer ,\n\" Governor : only proposer can cancel \"\n);\nreturn _cancel ( targets , values , calldatas , epochTimeHash );\n}",
+            "link": null,
+            "description": "The BlackholeDEX protocol has the built-in governance support. In the process of reviewing the\ngovernancelogicin BlackGovernor , wenoticeabusinesslogicissuewhencancelingapendingproposal.\nIn the following, we show the implementation of the related cancel() routine. It has a rather\nstraightforward logic in validating the given proposal parameters, checking the proposal state, and\ncancelling the proposal if all conditions for cancellation are met. In particular, there is a need\nto ensure that only a pending proposal can be cancelled. With that, we need to validate the\nfollowing statement, i.e., state(_proposalId)== ProposalState.Pending , not current state(proposalId\n)== ProposalState.Pending (line 85).\n11/23 PeckShield Audit Report #: 2025-099Public\nListing 3.1: BlackGovernor::cancel()",
+            "severity": "Medium",
+            "tag": "Business Logic [4]",
+            "recommendation": "Recommendation Improve the above routine to properly validate a pending proposal for\ncancellation.",
+            "status": "Status This issue has been ﬁxed in the following commit: abf57b8."
+        },
+        {
+            "title": "Possible Denial-of-Service in Genesis Pool Approval",
+            "code": "function approveGenesisPool ( address nativeToken ) external Governance {\nrequire ( nativeToken != address (0) , \"0x native \");\naddress genesisPool = genesisFactory . getGenesisPool ( nativeToken );\nrequire ( genesisPool != address (0) , ’0x pool ’);\nGenesisInfo memory genesisInfo = IGenesisPool ( genesisPool ). getGenesisInfo ();\nrequire ( genesisInfo . startTime + genesisInfo . duration - BlackTimeLibrary .\naddress pairAddress = pairFactory . createPair ( nativeToken , genesisInfo .\npairFactory . setGenesisStatus ( pairAddress , true );\nliveNativeTokens . push ( nativeToken );\nliveNativeTokensIndex [ nativeToken ] = liveNativeTokens . length ; // because default\nIGenesisPool ( genesisPool ). approvePool ( pairAddress );\n}",
+            "link": null,
+            "description": "BlackholeDEX has the unique support of a special pool type, i.e., genesis pool . This type of pool is\nproposed to facilitate new token launch by allowing for crowd-sourcing. While reviewing the lifecycle\nofgenesis pools , we notice a possible denial-of-service issue that may block a genesis pool from\nbeing launched.\nIn the following, we show the implementation of the related approveGenesisPool() routine. This\nroutine is used to approve a genesis pool and move the pool to a new PRE_LISTING state. The pool\napproval will create a new pair address (line 151) based on nativeToken ,fundingToken , and stable\nparameters. However, if the new pair creation is not successful, the pool approval transation will be\nreverted, hence the respective genesis pool is blocked.\nNO_GENESIS_DEPOSIT_WINDOW > block . timestamp , \" time \");\n12/23 PeckShield Audit Report #: 2025-099Public\nfundingToken , genesisInfo . stable );\nvalue is 0, so starting with 1\nListing 3.2: GenesisPoolManager::approveGenesisPool()",
+            "severity": "Low",
+            "tag": "Business Logic [4]",
+            "recommendation": "Recommendation Improve the above routine to explicitly check the pair presence and only\ncreate a new one if it does not exist.",
+            "status": "Status This issue has been ﬁxed in the following commit: e29ad71."
+        },
+        {
+            "title": "Revisited _burn() Logic in VotingEscrow",
+            "code": "function _burn ( uint _tokenId ) internal {\nrequire ( _isApprovedOrOwner (msg .sender , _tokenId ), \"IA\");\naddress owner = ownerOf ( _tokenId );\n// Clear approval\napprove ( address (0) , _tokenId );\n// checkpoint for gov\nVotingDelegationLib . moveTokenDelegates (cpData , delegates ( owner ), address (0) ,\n// Remove token\n// _removeTokenFrom ( msg . sender , _tokenId );\n_removeTokenFrom (owner , _tokenId );\nemit Transfer (owner , address (0) , _tokenId );\n}",
+            "link": null,
+            "description": "The BlackholeDEX protocol has a veNFTimplementation that escrows ERC-20 tokens in the form of\nanERC-721 NFT . While reviewing the escrow logic, we notice the implementation has an issue when\nburning an ERC-721 NFT .\nIn the following, we show the implementation of the related _burn()routine. It has the most basic\nfunctionality in clearing the approval state, adjusting the associated delegation, and then removing\nthe voting token id. However, the delegation adjustment needs to be performed after the token\nremoval, not before. In other words, the call to moveTokenDelegates() (line 548) should occur after\nthe _removeTokenFrom() call (line 551).\n13/23 PeckShield Audit Report #: 2025-099Public\n_tokenId , ownerOf );\nListing 3.3: VotingEscrow::_burn()",
+            "severity": "Medium",
+            "tag": "Business Logic [4]",
+            "recommendation": "Recommendation Improve the above routine to properly adjust the internal order when a\nvoting token is burned.",
+            "status": "Status This issue has been ﬁxed in the following commit: 7a074ff."
+        },
+        {
+            "title": "Incorrect Fee-Claiming Logic in GaugeCL",
+            "code": "function _claimFees () internal returns ( uint256 claimed0 , uint256 claimed1 ) {\nif (! isForPair ) {\nreturn (0, 0);\n}\naddress _token0 = algebraPool . token0 ();\naddress _token1 = algebraPool . token1 ();\n// Fetch fee from the whole epoch which just ended and transfer it to internal\nclaimed0 = IERC20 ( _token0 ). balanceOf ( address ( this ));\nclaimed1 = IERC20 ( _token1 ). balanceOf ( address ( this ));\nif ( claimed0 > 0 claimed1 > 0) {\n// Deduct dibsPercentage from fee accrued and transfer to dibs address (\nuint256 referralFee = IGaugeFactoryCL ( factory ). dibsPercentage ();\naddress dibs = IGaugeFactoryCL ( factory ). dibs ();\nuint256 _dibsFeeToken0 = ( dibs != address (0) ) ? ( claimed0 * referralFee /\n) : 0;\nuint256 _dibsFeeToken1 = ( dibs != address (0) ) ? ( claimed1 * referralFee /\n) : 0;\nif ( _dibsFeeToken0 > 0) {\n_safeTransfer ( _token0 , dibs , _dibsFeeToken0 ); // Transfer dibs fees\nclaimed0 -= _dibsFeeToken0 ;\n}\nif ( _dibsFeeToken1 > 0) {\n_safeTransfer ( _token1 , dibs , _dibsFeeToken1 ); // Transfer dibs fees\nclaimed0 -= _dibsFeeToken1 ;\n}\nuint256 _fees0 = claimed0 ;\nuint256 _fees1 = claimed1 ;\n...\n}\n...\n}",
+            "link": null,
+            "description": "The BlackholeDEX protocol has the unique support of Algebrapools. In the process of reviewing the\nassociated gauge logic (in GaugeCL) paired with supported Algebrapools, we notice a business logic\nissue when claiming a pending fee.\nIn the following, we show the implementation of the related _claimFees() routine. It has a\nrather straightforward logic in claiming the pool fee and sending to the gauge-speciﬁc internal bribe\ncontract. However, it comes to our attention that the token1-associated fee should be calculated as\nclaimed1 -= _dibsFeeToken1; , not current claimed0 -= _dibsFeeToken1; (line 221).\nBribe address .\n14/23 PeckShield Audit Report #: 2025-099Public\nFoundation address )\nListing 3.4: GaugeCL::_claimFees()",
+            "severity": "High",
+            "tag": "Business Logic [4]",
+            "recommendation": "Recommendation Improve the above routine to properly claim the pool fees.",
+            "status": "Status This issue has been ﬁxed in the following PR: 180."
+        },
+        {
+            "title": "Lack of _periodFinish Update Upon Reward Notiﬁcation in",
+            "code": "function notifyRewardAmount ( address token , uint256 reward ) external nonReentrant\nrequire ( token == address ( rewardToken ), \" not rew token \");\n// Transfer emission to Farming Virtual Pool address\nif ( block . timestamp >= _periodFinish ) {\nrewardRate = reward / DURATION ;\n} else {\nuint256 remaining = _periodFinish - block . timestamp ;\nuint256 leftover = remaining * rewardRate ;\nrewardRate = ( reward + leftover ) / DURATION ;\n}\n( IERC20Minimal rewardTokenAdd , IERC20Minimal bonusRewardTokenAdd , IAlgebraPool\nalgebraEternalFarming . incentiveKeys ( poolAddress );\nIncentiveKey memory incentivekey = IncentiveKey ( rewardTokenAdd ,\nbytes32 incentiveId = IncentiveId . compute ( incentivekey );\n// set RewardRate to AlgebraVirtual Pool\n(,, address virtualPoolAddress ,,,) = algebraEternalFarming . incentives ( incentiveId\n(, uint128 bonusRewardRate ) = IAlgebraEternalVirtualPool ( virtualPoolAddress ).\nalgebraEternalFarming . setRates ( incentivekey , uint128 ( rewardRate ),\n// transfer emission Reward to Algebra Virtual Pool\nalgebraEternalFarming . addRewards ( incentivekey , uint128 ( reward ), 0);\nemit RewardAdded ( reward );\n}",
+            "link": null,
+            "description": "As mentioned earlier, BlackholeDEX has the unique support of Algebrapools, which greatly expands\nthe liquidity reach to more recent DEXengines. While reviewing the logic to add extra rewards, we\nnotice an issue that does not properly update the reward parameter, _periodFinish , hence corrupting\nsubsequent reward dessimination.\nIn the following, we show the implementation of the related notifyRewardAmount() routine. This\nroutine is used to transfer emission to farming virtual pool address. While current implementation has\nproperly updated the reward rates and synchronized with the associated Algebra virtual pool , it does\nnot update another important risk parameter, _periodFinish . This lack of udpate may completely\nmess up the subsequent reward dissemination.\nisNotEmergency onlyDistribution {\npool , uint256 nonce ) =\nbonusRewardTokenAdd , pool , nonce );\n);\nrewardRates ();\n16/23 PeckShield Audit Report #: 2025-099Public\nbonusRewardRate );\nListing 3.5: GaugeCL::notifyRewardAmount()",
+            "severity": "Medium",
+            "tag": "Business Logic [4]",
+            "recommendation": "Recommendation Improve the above routine to timely update all related reward parameters,\nincluding _periodFinish .",
+            "status": "Status This issue has been ﬁxed in the following PR: 180."
+        },
+        {
+            "title": "Incorrect getReward() Logic in GaugeCL",
+            "code": "function getReward ( uint256 tokenId , uint256 amountRequested , bool isBonusReward )\naddress owner = nonfungiblePositionManager . ownerOf ( tokenId );\n( IERC20Minimal rewardTokenAdd , IERC20Minimal bonusRewardTokenAdd ,,) =\nfarmingCenter . claimReward ( isBonusReward == true ? rewardTokenAdd :\nemit Harvest (owner , amountRequested );\n}",
+            "link": null,
+            "description": "The Algebra pool support in BlackholeDEX has another issue. In particular, the related farming logic\nallows for the distribution of two reward tokens and one of them is named as bonus reward. When\nthese two reward tokens are being claimed, our analysis shows the logic should be improved.\nIn the following, we show the implementation of the related getReward() routine. The last\nparameter of this routine, i.e., isBonusReward , is used to indicate which reward token is claimed. It\ncomes to our attention that when isBonusReward = true , the claim is intended for the bonus reward,\nnot the base one (line 140).\npublic nonReentrant onlyDistribution {\nalgebraEternalFarming . incentiveKeys ( poolAddress );\nbonusRewardTokenAdd , owner , amountRequested );\nListing 3.6: GaugeCL::getReward()\n17/23 PeckShield Audit Report #: 2025-099Public",
+            "severity": "Low",
+            "tag": "Business Logic [4]",
+            "recommendation": "Recommendation Improve the above routine to properly claim the intended rewards.",
+            "status": "Status This issue has been ﬁxed in the following PR: 180."
+        },
+        {
+            "title": "Incorrect ve_for_at() Logic in RewardsDistributor",
+            "code": "function ve_for_at ( uint _tokenId , uint _timestamp ) external view returns ( uint ) {\naddress ve = voting_escrow ;\nuint max_user_epoch = IVotingEscrow (ve). user_point_epoch ( _tokenId );\nuint epoch = _find_timestamp_user_epoch (ve , _tokenId , _timestamp , max_user_epoch\nIVotingEscrow . Point memory pt = IVotingEscrow (ve). user_point_history ( _tokenId ,\nreturn Math . max ( uint ( int256 (pt. bias - pt. slope * ( int128 ( int256 ( _timestamp - pt.\n}\nfunction ve_for_at ( uint _tokenId , uint _timestamp ) external view returns ( uint ) {\naddress ve = voting_escrow ;\nuint max_user_epoch = IVotingEscrow (ve). user_point_epoch ( _tokenId );\nuint epoch = _find_timestamp_user_epoch (ve , _tokenId , _timestamp , max_user_epoch\nIVotingEscrow . Point memory pt = IVotingEscrow (ve). user_point_history ( _tokenId ,\nif (pt. smNFT != 0){\nreturn pt. smNFT + pt. smNFTBonus ;\n}\nelse if (pt. permanent != 0) {\nreturn lpt . permanent ;\n}\nelse {\npt. bias -= pt. slope * int128 ( int256 ( _timestamp ) - int256 (pt.ts));\nif (pt. bias < 0) {\nlpt = 0;\n}\nreturn uint ( int256 (pt. bias ));\n}\n}",
+            "link": null,
+            "description": "To compensate the users who lock their governance tokens, BlackholeDEX has a RewardsDistributor\ncontract to provide necessary token emissions. Within this RewardsDistributor contract, there is a\ngetter function ve_for_at() to query the voting balance of the given tokenIdat a speciﬁc timestamp.\nOur analysis shows its implementation is inaccurate.\n);\nepoch );\nts)))) + int256 (pt. permanent + pt. smNFT + pt. smNFTBonus )), 0);\nListing 3.7: RewardsDistributor::ve_for_at()\nTo elaborate, we show above the implementation of this ve_for_at() routine. While it properly\nretrieves the user balance in IVotingEscrow.Point , the voting power needs to be properly computed.\nIn particular, we need to diﬀerentiate the lock type, i.e., smNFT,permanent , or decaying. An example\nrevision is shown as below:\n);\nepoch );\n18/23 PeckShield Audit Report #: 2025-099Public\nListing 3.8: Revised RewardsDistributor::ve_for_at()",
+            "severity": "Low",
+            "tag": "Business Logic [4]",
+            "recommendation": "Recommendation Improve the above routine to properly calculate the voting balance of a\ngiven tokenIdat a speciﬁc timestamp.",
+            "status": "Status This issue has been resolved as the above function has been removed."
+        },
+        {
+            "title": "Inconsistent Pair Logic in RouterV2",
+            "code": "function swapExactTokensForTokensSimple (\nuint amountIn ,\nuint amountOutMin ,\naddress tokenFrom ,\naddress tokenTo ,\nbool stable ,\naddress to ,\nuint deadline\n) external ensure ( deadline ) returns ( uint [] memory amounts ) {\nroute [] memory routes = new route [](1) ;\nroutes [0]. from = tokenFrom ;\nroutes [0]. to = tokenTo ;\nroutes [0]. stable = stable ;\namounts = getAmountsOut ( amountIn , routes );\nrequire ( amounts [ amounts . length - 1] >= amountOutMin , ’ BaseV1Router :\n_safeTransferFrom (\nroutes [0]. from , msg . sender , pairFor ( routes [0]. from , routes [0]. to , routes [0].\n);\n_swap ( amounts , routes , to);\n}",
+            "link": null,
+            "description": "To facilitate the token swaps, BlackholeDEX protocol has a convenient helper contract, i.e., RouterV2.\nThis router contract has properly supported the stable/volatile pairs. However, the new support of\nAlgebrapools with concentrated liquidity requires necessary revision to the RouterV2 contract.\nIn the following, we show the implementation of an example swapExactTokensForTokensSimple()\nroutine. As the name indicates, this routine is used to swap a given input token for the intended\noutput token. And current implementation only supports the stable/volatile pair, but not con-\ncentrated pools (line 557). Note it also aﬀects other routines, including swapExactETHForTokens() ,\nswapExactTokensForETH() , and _swapSupportingFeeOnTransferTokens() .\n19/23 PeckShield Audit Report #: 2025-099Public\nINSUFFICIENT_OUTPUT_AMOUNT ’);\nstable ), amounts [0]\nListing 3.9: RouterV2::swapExactTokensForTokensSimple()",
+            "severity": "Low",
+            "tag": "Business Logic [4]",
+            "recommendation": "Recommendation Improve the above routines to properly support concentrated pools.",
+            "status": "Status This issue has been resolved in the following commit: 37ad1e2."
+        },
+        {
+            "title": "Improved recoverERC20() Logic In GaugeExtraRewarder",
+            "code": "function recoverERC20 ( uint amount , address token ) external onlyOwner {\nrequire ( amount > 0, \" amount > 0\");\nrequire ( token != address (0) , \" addr0 \");\nuint balance = IERC20 ( token ). balanceOf ( address ( this ));\nrequire ( balance >= amount , \" not enough tokens \");\n// if token is = reward and there are some ( rps > 0) , allow withdraw only for\nif( token == address ( rewardToken ) && rewardPerSecond != 0){\nupdatePool ();\nuint timeleft = lastDistributedTime - block . timestamp ;\nuint notDistributed = rewardPerSecond * timeleft ;\nrequire ( amount <= notDistributed , ’too many rewardToken ’);\nrewardPerSecond = ( notDistributed - amount ) / timeleft ;\n}\nIERC20 ( token ). safeTransfer ( msg. sender , amount );\n}",
+            "link": null,
+            "description": "The gaugesupport in BlackholeDEX protocol allows for the use of extra rewards. In the process of\nexamining the extra rewarding mechanism, we notice an issue when recovering the funds from the\ncontract.\nIn the following, we show the implementation of the related recoverERC20() routine. It has a\nrather straightforward logic in recovering the funds in the contract. However, when the token to be\nrecovered is the intended reward token, it has an implicit assumption that lastDistributedTime is not\nless than current timestamp, i.e., block.timestamp . Otherwise, the computation of time left will be\nreverted (line 183). This assumption is not necessary and should be eliminated.\n20/23 PeckShield Audit Report #: 2025-099Public\nremaining rewards and then set new rewPerSec\nListing 3.10: GaugeExtraRewarder::recoverERC20()",
+            "severity": "Low",
+            "tag": "Coding Practices [3]",
+            "recommendation": "Recommendation Improve the above routine to properly remove unwanted assumption.",
+            "status": "Status This issue has been resolved in the following commit: 8585039."
+        }
+    ]
+}

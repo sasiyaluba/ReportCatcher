@@ -1,0 +1,17 @@
+{
+    "audit_report_name": "",
+    "project_vuln_github": "https://github.com/VenusProtocol/venus-protocol.git/commit/5b7f6af",
+    "project_fixed_github": "https://github.com/VenusProtocol/venus-protocol.git/commit/ec22556",
+    "findings": [
+        {
+            "title": "Logic Issue of Comptroller::_setContributorVenusSpeed()",
+            "code": "/**\n* @notice Set Venus speed for a single contributor\n* @param contributor The contributor whose Venus speed to update\n* @param venusSpeed New Venus speed for contributor\n*/\nfunction _setContributorVenusSpeed ( address contributor , uint venusSpeed ) public {\nrequire ( adminOrInitializing () , \" only admin can set xvs speed \");\n\n// note that Venus speed could be set to 0 to halt liquidity rewards for a\nupdateContributorRewards ( contributor );\nif ( venusSpeed == 0) {\n// release storage\ndelete lastContributorBlock [ contributor ];\n}\nlastContributorBlock [ contributor ] = getBlockNumber ();\nvenusContributorSpeeds [ contributor ] = venusSpeed ;\n\nemit ContributorVenusSpeedUpdated ( contributor , venusSpeed );\n}",
+            "link": null,
+            "description": "The Venus Grant support requires the ability of customizing the distribution speed of the governance\ntoken to certain contributors. And the support is mainly implemented in the Comptroller contract\nwith the _setContributorVenusSpeed() function. While examining this function, we notice a minor\nissue that may need to be addressed.\nTo elaborate, we show below the _setContributorVenusSpeed() function. When there is a need\nto halt liquidity rewards for the given contributor, this function can be invoked by specifying 0as\nitsvenusSpeed . Current implementation intends to release the contributor’s storage slot (line 1419)\nwhen the corresponding liquidity reward is halted. Note that the storage slot is used to store the last\nblock information at which a contributor’s XVSrewards have been allocated.\ncontributor\n12/15 PeckShield Audit Report #: 2021-146Public\nListing 3.1: Comptroller::_setContributorVenusSpeed()\nHowever, after the storage slot is released, the current implementation reuses this storage slot\n(line 1421) to store the current block information for the contributor without judging whether this\ncontributor’s venusSpeed is not equal to 0.",
+            "severity": "Low",
+            "tag": "Business Logic [2]",
+            "recommendation": "Recommendation Update the contributor’s block information only when this contributor’s\nvenusSpeed is not equal to 0.",
+            "status": "Status The issue has been addressed by the following commit: ec22556."
+        }
+    ]
+}

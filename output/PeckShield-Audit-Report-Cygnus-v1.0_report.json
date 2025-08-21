@@ -1,0 +1,47 @@
+{
+    "audit_report_name": "",
+    "project_vuln_github": "https://github.com/arks-labs/cygnus-contracts.git/commit/ef629fd",
+    "project_fixed_github": "https://github.com/arks-labs/cygnus-contracts.git/commit/33637b0",
+    "findings": [
+        {
+            "title": "Revisited Caller Validation in Burner",
+            "code": "function requestBurnMyStTokenForCover ( uint256 _stTokenAmountToBurn ) external\nIERC20 ( stToken ) . s a f e T r a n s f e r F r o m ( msg.sender ,address (t h i s ) , _stTokenAmountToBurn\nuint256 sharesAmount = IStToken ( stToken ) . convertToShares ( _stTokenAmountToBurn ) ;\n_requestBurn ( sharesAmount , _stTokenAmountToBurn , true ) ;\n}\n\nfunction requestBurnMyStToken ( uint256 _stTokenAmountToBurn ) external r e q u i r e s A u t h {\nIERC20 ( stToken ) . s a f e T r a n s f e r F r o m ( msg.sender ,address (t h i s ) , _stTokenAmountToBurn\nuint256 sharesAmount = IStToken ( stToken ) . convertToShares ( _stTokenAmountToBurn ) ;\n_requestBurn ( sharesAmount , _stTokenAmountToBurn , f a l s e ) ;\n}",
+            "link": null,
+            "description": "The Cygnusprotocol has a dedicated Burnercontract for CgUSDburning requests scheduling. Naturally,\nthis contract exports a number of privileged functions. In the process of reviewing these functions,\nwe notice two of them may be relaxed for their access control restriction.\nToelaborate,weshowbelowthecodesnippetofthesetworoutines,i.e., requestBurnMyStTokenForCover\n()and requestBurnMyStToken() . As their names indicate, they are used to request the burn of certain\nCgUSDtokens. Since these tokens are transferred from the calling user, we can simply avoid the caller\nveriﬁcation guarded with the requiresAuth modiﬁer.\nr e q u i r e s A u t h {\n) ;\n) ;\nListing 3.1: Burner::requestBurnMyStTokenForCover()/requestBurnMyStToken()\n12/18 PeckShield Audit Report #: 2023-282Public",
+            "severity": "Low",
+            "tag": "Security Features [3]",
+            "recommendation": "Recommendation Relax the call restriction in the the above two routines.",
+            "status": "Status This issue has been ﬁxed in the following commit: 33637b0."
+        },
+        {
+            "title": "Asset Consistency Enforcement in WithdrawVault",
+            "code": "constructor (\naddress _asset ,\naddress _owner ,\nAuthority _authority\n) Auth (_owner , _authority ) {\nasset = _asset ;\n}\nconstructor (\naddress _asset ,\naddress _cgUSD ,\naddress _treasury ,\naddress _owner ,\nAuthority _authority\n) Auth (_owner , _authority ) {\nif ( _cgUSD == address (0) ) {\nrevert LidoZeroAddress ();\n}\nif ( _treasury == address (0)) {\nrevert TreasuryZeroAddress ();\n}\n\nasset = _asset ;\nCGUSD = _cgUSD ;\nTREASURY = _treasury ;\n}\nconstructor (\naddress _wstToken ,\naddress _underlyingToken ,\naddress _owner ,\naddress _authority\n) Auth (_owner , Authority ( _authority )) {\nwstToken = _wstToken ;\nunderlyingToken = _underlyingToken ;\nstToken = IWstToken ( _wstToken ). stToken ();\n_initialize ();\n}",
+            "link": null,
+            "description": "The Cygnusprotocol has a number of contracts that work closely to ensure cgUSDcan always be\nredeemed USDCat a 1:1ratio. While examining the related contracts, we notice the asset consistency\ncan be better enforced.\nTo elaborate, we show below the constructors of three related contracts: CgUSD,WithdrawVault ,\nand WithdrawQueue . These three contracts have the common asset. However, their consistency is not\nbeing enforced. With that, we can enhance them by explicitly enforcing their assets are identical, i.e.,\nrequire( ICgUSD(_cGUSD).asset()== _asset) orrequire( ICgUSD(stToken).asset()== _underlyingToken\n).\nListing 3.2: CgUSD::constructor()\n13/18 PeckShield Audit Report #: 2023-282Public\nListing 3.3: WithdrawVault::constructor()\nListing 3.4: WithdrawQueue::constructor()",
+            "severity": "Low",
+            "tag": "Business Logic [4]",
+            "recommendation": "Recommendation Revise the above constructors to ensure they share the same asset.",
+            "status": "Status This issue has been ﬁxed in the following commit: 33637b0."
+        },
+        {
+            "title": "Trust Issue of Admin Keys",
+            "code": "function invest ( address _to , uint256 _assetsAmount ) external requiresAuth {\nIERC20 ( asset ). safeTransfer (_to , _assetsAmount );\nuint256 postBufferedAssets = _getBufferedAssets () - _assetsAmount ;\nuint256 postInvestedAssets = _getInvestedAssets () + _assetsAmount ;\n_setBufferedAssets ( postBufferedAssets );\n_setInvestedAssets ( postInvestedAssets );\nemit Invested ( _assetsAmount , postBufferedAssets , postInvestedAssets );\n}\nfunction resume () external requiresAuth {\n_unpause ();\n}\nfunction pause () external requiresAuth {\n_pause ();\n}",
+            "link": null,
+            "description": "In the Cygnusprotocol, there is a privileged account ( owner). This account plays critical roles in gov-\nerning and regulating the protocol-wide operations (e.g., conﬁgure protocol parameters and upgrade\nprotocol implementations). Our analysis shows that the privileged account needs to be scrutinized.\nIn the following, we use the CgUSDcontract as an example and show the representative functions\npotentially aﬀected by the privileged account.\n14/18 PeckShield Audit Report #: 2023-282Public\nListing 3.5: Example Privileged Operations in CgUSD\nWeunderstandtheneedoftheprivilegedfunctionsforpropercontractoperations, butatthesame\ntime the extra power to the privileged accounts may also be a counter-party risk to the contract users.\nTherefore, we list this concern as an issue here from the audit perspective and highly recommend\nmaking these privileges explicit or raising necessary awareness among protocol users.",
+            "severity": "Medium",
+            "tag": "Security Features [3]",
+            "recommendation": "Recommendation Promptly transfer the administrative privileges to the intended DAO-like\ngovernance contract. And activate the normal on-chain community-based governance life-cycle and\nensure the intended trustless nature and high-quality distributed governance.",
+            "status": "Status The issue has been mitigated as the team conﬁrmed that all the privileged accounts"
+        },
+        {
+            "title": "Revisited Bunker Mode Design in WithdrawQueue",
+            "code": "function onOracleReport ( bool _isBunkerModeNow , uint256 _bunkerStartTimestamp ,\nexternal\nrequiresAuth\n{\nif ( _bunkerStartTimestamp >= block . timestamp ) revert InvalidReportTimestamp ();\nif ( _currentReportTimestamp >= block . timestamp ) revert InvalidReportTimestamp ();\n\n_setLastReportTimestamp ( _currentReportTimestamp );\n\nbool isBunkerModeWasSetBefore = isBunkerModeActive ();\n\nif ( _isBunkerModeNow != isBunkerModeWasSetBefore ) {\n// write previous timestamp to enable bunker or max uint to disable\nif ( _isBunkerModeNow ) {\nBUNKER_MODE_SINCE_TIMESTAMP_POSITION . setStorageUint256 (\n\nemit BunkerModeEnabled ( _bunkerStartTimestamp );\n} else {\nBUNKER_MODE_SINCE_TIMESTAMP_POSITION . setStorageUint256 (\n\nemit BunkerModeDisabled ();\n}\n}\n}",
+            "link": null,
+            "description": "Cygnushas a key WithdrawQueue contract to handle cgUSDwithdrawal request queue. While reviewing\nits logic, we notice the presence of a so-called bunkermode. However, the exact consequence of\nenabling or disabling the bunkermode remains unclear.\nTo elaborate, we show below the implementation of the related onOracleReport() routine. This\nroutine is designed to update bunkermode state as well as the last report timestamp on oracle report.\nHowever, this routine is not actually invoked in other contracts and is presumably exercised by an\n15/18 PeckShield Audit Report #: 2023-282Public\nexternal entity (guarded with requiresAuth ). Moreover, after entering the bunkermode, the protocol\nitself does not specify the exact consequence or the impact on staking users and their funds.\nuint256 _currentReportTimestamp )\n_bunkerStartTimestamp );\nBUNKER_MODE_DISABLED_TIMESTAMP );\nListing 3.6: WithdrawQueue::onOracleReport()",
+            "severity": "Informational",
+            "tag": "Business Logic [4]",
+            "recommendation": "Recommendation Revise the bunkermode design to make it explicit to the staking users.",
+            "status": "Status This issue has been ﬁxed in the following commit: 33637b0."
+        }
+    ]
+}

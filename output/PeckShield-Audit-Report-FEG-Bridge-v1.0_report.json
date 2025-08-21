@@ -1,0 +1,37 @@
+{
+    "audit_report_name": "",
+    "project_vuln_github": "https://github.com/FEGrox/Bridge.git/commit/e20f1eb",
+    "project_fixed_github": "https://github.com/FEGrox/Bridge.git/commit/24e31fd",
+    "findings": [
+        {
+            "title": "Incorrect raiseDispute() Logic in SmartBridge",
+            "code": "function raiseDispute ( uint256 depositID ) external nonReentrant {\nrequire (! dispute [ depositID ]. refunded , \" already \");\nrequire (! deposit [ depositID ]. completed , \" already Complete \");\nrequire ( block . timestamp <= deposit [ depositID ]. expireTime , \" expired \");\nrequire ( block . timestamp >= deposit [ depositID ]. depositTime + 1 hours , \" not mature\nrequire ( deposit [ depositID ]. user == msg . sender , \" not user \");\ndispute . push ();\nmyDisputeIDs [ msg . sender ]. push ( dispute . length - 1);\ndispute [ dispute . length - 1]. user = deposit [ depositID ]. user ;\ndispute [ dispute . length - 1]. depositID = depositID ;\ndispute [ dispute . length - 1]. toChain = deposit [ depositID ]. toChainId ;\ndispute [ dispute . length - 1]. amount = deposit [ depositID ]. amount ;\ndeposit [ depositID ]. disputeID = dispute . length - 1;\nopenDisputes += 1;\nemit RaiseDispute ( msg. sender , deposit [ depositID ]. amount , depositID );\n}",
+            "link": null,
+            "description": "The SmartBridge provides users the ability to cross-bridge transfer. It also enables the unique dispute\nmechanism so that a user may attempt to raise a dispute which, once conﬁrmed, allows the user to\nrecover the deposit. While examining the mechanism to raise a dispute, we notice an issue in current\nimplementation.\nTo elaborate, we show below the related raiseDispute() routine. As the name indicates, this\nroutine is used to raise a dispute. Upon the entry, this routien makes a number of validations. And\nwe notice the very ﬁrst validation checks whether the given depositID has been refunded. However,\nthe check is performed as require(!dispute[depositID].refunded) , which should be revised as require\n(!deposit[depositID].refunded) .\n\");\n11/16 PeckShield Audit Report #: 2024-142Public\nListing 3.1: SmartBridge::raiseDispute()",
+            "severity": "Medium",
+            "tag": "Business Logic [4]",
+            "recommendation": "Recommendation Properly validate the given depositID is not refunded yet when a dispute is\nraised.",
+            "status": "Status The issue has been ﬁxed by the following commit: 32ae91f1."
+        },
+        {
+            "title": "Improper conﬁrmDispute() Logic in SmartBridge",
+            "code": "function confirmDispute ( uint256 disputeID , bool _bool ) external nonReentrant {\nrequire ( admin [ msg. sender ], \" not admin \");\nrequire ( dispute [ disputeID ]. confirms <= 2, \" already 2\");\nrequire (! dispute [ disputeID ]. refunded , \" already \");\nrequire ( block . timestamp <= deposit [ dispute [ disputeID ]. depositID ]. expireTime , \"\nrequire (! confirmed [msg . sender ][ disputeID ], \" already disputed \");\nconfirmed [ msg . sender ][ disputeID ] = true ;\ndispute [ disputeID ]. confirms += 1;\nif( _bool ) {\ndispute [ disputeID ]. closed = true ;\n}\n}",
+            "link": null,
+            "description": "As mentioned earlier, the SmartBridge provides a unique dispute mechanism so that a user may\nattempt to raise a dispute. The dispute, once conﬁrmed, allows the user to recover the deposit.\nWhile examining the mechanism to conﬁrm a dispute, we notice an issue that may prevent the user\nfrom recovering the deposit.\nTo elaborate, we show below the related routine, i.e., confirmDispute() . We notice that the\nconﬁrmation should be performed at most twice from two diﬀerent authorized entities. However,\ntherelatedenforcementshouldbeperformedas require(dispute[disputeID].confirms < 2 ,notcurrent\nrequire(dispute[disputeID].confirms <= 2 (line 568). As mentioned earlier, an incorrect enforcement\nmay block the user from claiming back the previous deposit.\nexpired \");\n12/16 PeckShield Audit Report #: 2024-142Public\nListing 3.2: SmartBridge::confirmDispute()",
+            "severity": "High",
+            "tag": "Business Logic [4]",
+            "recommendation": "Recommendation Revisit the above routine to properly conform the dispute.",
+            "status": "Status The issue has been ﬁxed by the following commit: 32ae91f1."
+        },
+        {
+            "title": "Trust Issue of Admin Keys",
+            "code": "function setLogic ( address addy ) external {\nrequire (dr( dataread ). superAdmin ( msg . sender ), \" not admin \");\nlogic = addy ;\n}\nfunction setOn ( bool _bool ) external {\nrequire (dr( dataread ). superAdmin ( msg . sender ), \" not admin \");\non = _bool ;\n}\nfunction setDonation ( uint256 amt ) external {\nrequire (dr( dataread ). superAdmin ( msg . sender ), \" not admin \");\ndonation = amt;\n}\nfunction setFund ( address addy ) external {\nrequire (dr( dataread ). superAdmin ( msg . sender ), \" not admin \");\nfund = addy ;\n}\nfunction setRecoveryFee ( uint256 fee ) external {\nrequire (dr( dataread ). superAdmin ( msg . sender ), \" not admin \");\nrequire ( fee <= 10, \" 10% max \");\nrecoveryFee = fee ;\n}\nfunction setTokenOnChain ( address sd , address [] memory addy , uint16 [] memory chain )\nrequire (dr( dataread ). isAdmin ( msg . sender ), \" not admin \");\nfor ( uint256 i = 0; i < addy . length ; i ++) {\nrequire (! tokenUsedOnChain [ chain [i ]][ addy [i]], \" already used \");\ntokenOnChain [sd ][ chain [i]] = addy [i];\ntokenUsedOnChain [ chain [i ]][ addy [i]] = true ;\n}\n}",
+            "link": null,
+            "description": "In the SmartBridge contract, there is a privileged account, i.e., admin, that can rescue tokens from the\ncontract. Our analysis shows that the privileged account need to be scrutinized. In the following, we\nshow the function potentially aﬀected by the privilege of the adminaccount.\n13/16 PeckShield Audit Report #: 2024-142Public\nexternal {\nListing 3.3: Example Privileged Operations in SmartBridge\nWe understand the need of the privileged function for contract maintenance, but at the same\ntime the extra power to the adminmay also be a counter-party risk to the protocol users. It is\nworrisome if the privileged adminaccount is plain EOA account. Note that a multi-sig account could\ngreatly alleviate this concern, though it is still far from perfect. Speciﬁcally, a better approach is to\neliminate the administration key concern by transferring the role to a community-governed DAO.",
+            "severity": "Medium",
+            "tag": "Security Features [3]",
+            "recommendation": "Recommendation Promptly transfer the privileged account to the intended DAO-like governance\ncontract. All changed to privileged operations may need to be mediated with necessary timelocks.\nEventually, activate the normal on-chain community-based governance life-cycle and ensure the in-\ntended trustless nature and high-quality distributed governance.",
+            "status": "Status This issue has been as the team conﬁrms they plan to use multi-sig for the owner"
+        }
+    ]
+}

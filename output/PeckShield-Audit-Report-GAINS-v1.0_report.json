@@ -1,0 +1,37 @@
+{
+    "audit_report_name": "",
+    "project_vuln_github": "",
+    "project_fixed_github": "",
+    "findings": [
+        {
+            "title": "Improved Validation Of Function Arguments",
+            "code": "function updateTierCaps ( uint256 [] calldata _newTierCaps ) external override {\nif ( msg . sender != owner ) revert Forbidden ();\nif ( state != State . ACTIVE ) revert InactiveContribution ();\nfor ( uint256 _i = 0; _i < _newTierCaps . length ; _i ++)\nif ( contribution . amounts [_i] > _newTierCaps [_i ])\nrevert InvalidNewTierCaps ();\ncontribution . tierCaps = _newTierCaps ;\nemit TierCapsUpdated ( _newTierCaps );\n}",
+            "link": null,
+            "description": "DeFi protocols typically have a number of system-wide parameters that can be dynamically con-\nﬁgured on demand. The audited vault contracts are no exception. Speciﬁcally, if we examine the\nFlashContributionCollector contract, it deﬁnes a number of public functions, e.g., contribute() ,\nupdateTierCaps() , and finalize() , to adjust related conﬁgurations. In the following, we show that\nthe related updateTierCaps() function can be beneﬁted from improved validation on the given input\narguments.\nListing 3.1: FlashContributionCollector::updateTierCaps()\nSpeciﬁcally, the function updateTierCaps() is designed to customize the upper bounds of the\nspeciﬁed contribution tiers. However, it does not enforce the given _newTierCaps should have the\nsame array length with the tiers, i.e., require(contribution.amounts.length == _newTierCaps.length) .\n11/16 PeckShield Audit Report #: 2022-073Public",
+            "severity": "Low",
+            "tag": "Coding Practices [5]",
+            "recommendation": "Recommendation Properly revise the above updateTierCaps() routine to ensure the given\nargument has the same array length with contribution.amounts .",
+            "status": "Status The issue has been resolved as it can only be invoked by the privileged owner and the"
+        },
+        {
+            "title": "Suggested Constant/Immutable Usages For Gas Eﬃciency",
+            "code": "c o n t r a c t Vault i s Ownable {\nu s i n g SafeERC20 f o r IERC20 ;\ns t r u c t Deposit {\nu i n t 2 5 6 amount ;\nu i n t 2 5 6 unlockingTimestamp ;\n}\nu i n t 2 5 6 p u b l i c l o c k i n g D u r a t i o n ;\nmapping ( a d d r e s s = > Deposit ) p u b l i c u s e r D e p o s i t ;\na d d r e s s p u b l i c token ;\n. . .\n}",
+            "link": null,
+            "description": "Since version 0:6:5,Solidity introduces the feature of declaring a state as immutable . An immutable\nstate variable can only be assigned during contract creation, but will remain constant throughout the\nlife-time of a deployed contract. The main beneﬁt of declaring a state as immutable is that reading\nthe state is signiﬁcantly cheaper than reading from regular storage, since it is not stored in storage\nanymore. Instead, an immutable state will be directly inserted into the runtime code.\nThis feature is introduced based on the observation that the reading and writing of storage-based\ncontract states are gas-expensive. Therefore, it is always preferred if we can reduce, if not eliminate,\nstorage reading and writing as much as possible. Those state variables that are written only once\nare candidates of immutable states under the condition that each ﬁts the pattern, i.e., “a constant,\nonce assigned in the constructor, is read-only during the subsequent operation.”\nIn the following, we show a number of key state variables deﬁned in Vault, including tokenand\nlockingDuration . If there is no need to dynamically update these key state variables, they can be\ndeclared as either constants or immutable for gas eﬃciency. In particular, the state variable tokencan\nbe deﬁned as immutable for improved gas eﬃciency.\n12/16 PeckShield Audit Report #: 2022-073Public\nListing 3.2: Vault. sol",
+            "severity": "Informational",
+            "tag": "Coding Practices [5]",
+            "recommendation": "Recommendation Revisit the state variable deﬁnition and make extensive use of constant/\nimmutable states.",
+            "status": "StatusThe issue has been resolved as it brings gas improvement and does not aﬀect any normal"
+        },
+        {
+            "title": "Trust Issue Of Admin Keys",
+            "code": "function updateLockingDuration ( uint256 _duration ) external onlyOwner {\nif ( _duration == 0) revert InvalidLockingDuration ();\nlockingDuration = _duration ;\nemit LockingDurationUpdated ( _duration );\n}\n\nfunction updateUnlockingTimestamp (\naddress _account ,\nuint256 _unlockingTimestamp\n) external onlyOwner {\nif ( _unlockingTimestamp < block . timestamp )\nrevert InvalidUnlockingTimestamp ();\nDeposit storage _deposit = userDeposit [ _account ];\nif ( _deposit . amount == 0) revert InvalidAccount ();\nif ( _unlockingTimestamp > _deposit . unlockingTimestamp )\nrevert CannotExtendLocking ();\n_deposit . unlockingTimestamp = _unlockingTimestamp ;\nemit UnlockingTimestampUpdated ( _account , _unlockingTimestamp );\n}",
+            "link": null,
+            "description": "In the audited GAINS vault smart contract, there exist a certain privileged account ownerthat plays\ncritical roles in governing and regulating the system-wide operations. It also has the privilege to\nregulate or govern the ﬂow of assets within the protocol. In the following, we show representative\nprivileged operations in the protocol.\nListing 3.3: Vault::updateLockingDuration()/updateUnlockingTimestamp()\n13/16 PeckShield Audit Report #: 2022-073Public\nWe understand the need of the privileged functions for proper contract operations, but at the\nsame time the extra power to these privileged accounts may also be a counter-party risk to the\ncontract users. Therefore, we list this concern as an issue here from the audit perspective and highly\nrecommend making these privileges explicit or raising necessary awareness among protocol users.",
+            "severity": "Medium",
+            "tag": "Security Features [4]",
+            "recommendation": "Recommendation Make the list of extra privileges granted to ownerexplicit to GAINSusers.",
+            "status": "Status The issue has been conﬁrmed."
+        }
+    ]
+}

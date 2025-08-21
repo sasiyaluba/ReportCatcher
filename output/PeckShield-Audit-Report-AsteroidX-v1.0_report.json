@@ -1,0 +1,37 @@
+{
+    "audit_report_name": "",
+    "project_vuln_github": "",
+    "project_fixed_github": "",
+    "findings": [
+        {
+            "title": "Improved Validation of Function Parameters",
+            "code": "function validateParameters (\nuint256 _id ,\nuint256 _initialSupply ,\nuint256 _initialRaisedAmounts ,\nuint256 _initialMinAmount ,\nuint256 _initialMaxAmount ,\naddress _initialFundsWallet\n) internal view {\nrequire (! _exists ( _id ), \" token _id already exists \");\nrequire (\n_initialFundsWallet != address (0) ,\n\" Invalid initialFunds Wallet \"\n);\nrequire (\n_initialSupply > 0 &&\n_initialRaisedAmounts > 0 &&\n_initialMinAmount > 0 &&\n_initialMaxAmount > 0,\n\" Invalid amount \"\n);\nrequire (\n_initialRaisedAmounts >= _initialSupply ,\n\" Invalid funds and shares raised \"\n);\nuint256 perShares = perShareValue (\n_initialRaisedAmounts ,\n_initialSupply\n);\nrequire ( _initialMinAmount >= perShares , \" Invalid shares \");\n}",
+            "link": null,
+            "description": "DeFi protocols typically have a number of system-wide parameters that can be dynamically con-\nﬁgured on demand. The audited launchpad contract is no exception. Speciﬁcally, if we exam-\nine the ERC1155Asteroid contract, it has deﬁned a number of NFT-speciﬁc risk parameters, such as\ntokenMinAmounts and tokenMaxAmounts . In the following, we show the corresponding routine that\ninitializes their values.\n11/17 PeckShield Audit Report #: 2024-253Public\nListing 3.1: ERC1155Asteroid::validateParameters()\nThese parameters deﬁne various aspects of the protocol operation and maintenance and need\nto exercise extra care when conﬁguring or updating them. Our analysis shows the update logic on\nthese parameters can be improved by applying more rigorous sanity checks. Based on the current\nimplementation, certaincornercasesmayleadtoanundesirableconsequence. Forexample, theabove\nroutine can be improved by enforcing the following requirement, i.e., require(_initialMaxAmount >=\n_initialMinAmount) (line 244).",
+            "severity": "Low",
+            "tag": "Coding Practices [5]",
+            "recommendation": "Recommendation Validate any changes regarding these system-wide parameters to ensure\nthey fall in an appropriate range.",
+            "status": "Status The issue has been resolved by following the above suggestion."
+        },
+        {
+            "title": "Improved Precision By Multiplication And Division",
+            "code": "function calculQuantities ( uint256 id , uint256 amount )\ninternal\nview\nreturns ( uint256 )\n{\nuint256 totalAmounts = tokenRaisedAmounts [id ];\nuint256 supply = tokenSupply [id ];\n(, uint256 perSV ) = Math . tryDiv ( totalAmounts , supply );\n(, uint256 quantity ) = Math . tryDiv ( amount , perSV );\nreturn quantity ;\n}",
+            "link": null,
+            "description": "SafeMath is a widely-used Solidity mathlibrary that is designed to support safe mathoperations by\npreventing common overﬂow or underﬂow issues when working with uint256operands. While it\nindeed blocks common overﬂow or underﬂow issues, the lack of floatsupport in Solidity may\nintroduce another subtle, but troublesome issue: precision loss. In this section, we examine one\npossible precision loss source that stems from the diﬀerent orders when both multiplication ( mul) and\ndivision ( div) are involved.\n12/17 PeckShield Audit Report #: 2024-253Public\nIn particular, we use the ERC1155Asteroid::calculQuantities() as an example. This routine is used\nto calculate the resulting quantity of a particular purchase.\nListing 3.2: ERC1155Asteroid::calculQuantities()\nWe notice the calculation of the resulting quantity (line 317) involves mixed multiplication and\ndevision. For improved precision, it is better to calculate the multiplication before the division, i.e.,\namount * totalAmounts / supply . Note that the resulting precision loss may be just a small number,\nbut it plays a critical role when certain boundary conditions are met. And it is always the preferred\nchoice if we can avoid the precision loss as much as possible.",
+            "severity": "Low",
+            "tag": "Numeric Errors [6]",
+            "recommendation": "Recommendation Revise the above calculations to better mitigate possible precision loss.",
+            "status": "Status The issue has been resolved by following the above suggestion."
+        },
+        {
+            "title": "Trust Issue Of Admin Keys",
+            "code": "function setPaymentCoin ( IERC20Metadata _iERC20Metadata ) external onlyOwner {\nrequire (\npaymentCoin != _iERC20Metadata ,\n\" LaunchPadAsteroid # setERC1155AsteroidContract : PaymentCoin has been already\n);\npaymentCoin = _iERC20Metadata ;\n}\n\n/**\n* @dev set to asteroid contract\n*/\nfunction setERC1155AsteroidContract ( IERC1155Asteroid _iERC1155Asteroid )\nexternal\nonlyOwner\n{\nrequire (\niERC1155Asteroid != _iERC1155Asteroid ,\n\" LaunchPadAsteroid # setERC1155AsteroidContract : ERC1155Asteroid has been\n);\niERC1155Asteroid = _iERC1155Asteroid ;\n}\n\nfunction pause () external onlyOwner {\n_pause ();\n}\n\nfunction unpause () external onlyOwner {\n_unpause ();\n}\n\n/**\n* @dev If this contract has other funds , emergency withdrawal\n*/\nfunction withdraw (\naddress to ,\naddress erc20Address ,\nuint256 amount\n) external onlyOwner {\nuint256 balance = IERC20Metadata ( erc20Address ). balanceOf ( address ( this ));\nrequire ( balance >= amount , \" Insufficient balance !\");\nIERC20Metadata ( erc20Address ). safeTransfer (to , amount );\n}",
+            "link": null,
+            "description": "The audited launchpad contract has a privileged account (either owneror the account with the\nDEFAULT_ADMIN_ROLE role) that plays a critical role in governing and regulating the protocol-wide\noperations (e.g., conﬁgure parameters, assign other roles, and recover stuck funds). In the following,\nwe show the representative functions potentially aﬀected by the privilege of this account.\nconfigured \"\n13/17 PeckShield Audit Report #: 2024-253Public\nalready configured \"\nListing 3.3: Example Privileged Operations in LaunchPadAsteroid\nWe emphasize that the privilege assignment may be necessary and consistent with the protocol\ndesign. However, it is worrisome if the privileged account is not governed by a DAO-like structure.\nNote that a compromised account would allow the attacker to modify a number of sensitive vault\nparameters, which directly undermines the assumption of the vault design.",
+            "severity": "Medium",
+            "tag": "Security Features [4]",
+            "recommendation": "Recommendation Promptly transfer the privileged account to the intended DAO-like governance\ncontract. All changed to privileged operations may need to be mediated with necessary timelocks.\nEventually, activate the normal on-chain community-based governance life-cycle and ensure the in-\n14/17 PeckShield Audit Report #: 2024-253Public\ntended trustless nature and high-quality distributed governance.",
+            "status": "Status The issue has been conﬁrmed and will be mitigated with the use of a multi-sig to"
+        }
+    ]
+}

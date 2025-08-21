@@ -1,0 +1,37 @@
+{
+    "audit_report_name": "",
+    "project_vuln_github": "https://github.com/SwarmMarkets/swarm-nifty-bundles.git/commit/db08d5b",
+    "project_fixed_github": "",
+    "findings": [
+        {
+            "title": "Improper Annual Fee Collection in xGoldBundle",
+            "code": "function addNewAssets ( Asset [] calldata _assets ) external {\nuint256 toMint ;\nfor ( uint256 i = 0; i < _assets . length ; ) {\n_onlyWhitelistedAsset ( _assets [i]. assetAddress );\n\ntoMint += bundleStorage . getGoldPrice ( _assets [i]. assetAddress );\n\nunchecked {\n++i;\n}\n}\n\nmint_ ( msg . sender , toMint );\n_updateAnnualFeesRate ();\n_depositAssets ( _assets );\n}",
+            "link": null,
+            "description": "In the audited Swarm Bundles protocol, there is a key xGoldBundle contract that represents a bundle\nofxGold, where 1token represents 1 ounce(consisting of xGoldOzand xGoldKg). While examining the\nannual fee collection for the bundle management, we notice the logic may be improved.\nIn the following, we show the code snippet of the aﬀected addNewAssets() routine. This routine\nhas a rather straightforward logic in adding new asset to the bundle. However, the fee is collected\nafter the asset bundle token is minted, which changes the total supply. We notice the annual fee\ncollection depends on the total supply for the fee calculation. With that, there is a need to collect\nannual fee before the new bundle token is minted.\n11/16 PeckShield Audit Report #: 2024-250Public\nListing 3.1: xGoldBundle::addNewAssets()",
+            "severity": "Medium",
+            "tag": "Coding Practices [4]",
+            "recommendation": "Recommendation Revisit the above logic to update annual fee before new bundle token is\nminted. Note the same issue also aﬀects another related routine withdrawAssets() .",
+            "status": "Status The issue has been ﬁxed by this commit: f0559dd."
+        },
+        {
+            "title": "Improved Mint/Burn Logic in BaseBundleToken",
+            "code": "function mint_ ( address to , uint256 amount ) internal virtual {\nuint256 depositFees = AssetHelper . calculatePercentage (amount , bundleStorage .\naddress feeReceiver = bundleStorage . feeReceiver ();\n\nif ( feeReceiver != address (0) ) {\n_mint ( feeReceiver , depositFees );\n}\n\n_mint (to , amount - depositFees );\n}",
+            "link": null,
+            "description": "As mentioned earlier, the audited protocol charges certain fee for the bundle management. In the\nprocess of examining the fee deduction, we notice current logic to mint or redeem bundle token can\nbe improved.\ndepositFeePercent ());\nListing 3.2: BaseBundleToken::mint_()\nTo elaborate, we show above the implementation of the mint_()routine. As the name indicates,\nthis routine is used to mint new bundle tokens. Inside the mint logic, the deposit fee will be collected.\nIt comes to our attention that if the deposit fee is non zero but the feeReceiver is not conﬁgured\nyet, the user is still deducted by the fee. With that, if the feeReceiver is not conﬁgured, the protocol\nis better oﬀ without deducting the deposit fee. Note the same improvement can also be applied to\nthe burn_()routine.\n12/16 PeckShield Audit Report #: 2024-250Public",
+            "severity": "Low",
+            "tag": "Coding Practices [4]",
+            "recommendation": "Recommendation Revisit the above-mentioned routines to avoid fee deduction when the\nprotocol has not conﬁgured the fee receiver yet.",
+            "status": "Status The issue has been ﬁxed by this commit: 257e919."
+        },
+        {
+            "title": "Trust Issue of Admin Keys",
+            "code": "function whitelistAssets ( address [] calldata assets ) external onlyOwner {\nrequire ( assets . length <= IxGoldBundleStorage ( bundleStorage ). maxArraySize () ,\n\n_whitelistAssets ( assets );\n}\n\n/**\n* @notice Removes an asset from the whitelist .\n* @dev Only the contract owner can remove a whitelisted asset .\n* @param asset The address of the asset to remove from the whitelist .\n*/\nfunction removeWhitelistedAsset ( address asset ) external onlyOwner {\n_removeWhitelistedAsset ( asset );\n}\n\n/**\n* @notice Changes the BundleStorage contract associated with this bundle .\n* @dev Only the contract owner can change the bundle storage .\n* @param newBundleStorage The address of the new BundleStorage contract .\n*/\nfunction changeBundleStorage ( address newBundleStorage ) external onlyOwner {\n_changeBundleStorage ( newBundleStorage );\n}\n\n/**\n* @notice Updates the Know Your Asset ( KYA ) document for the bundle .\n* @dev Only the contract owner can update the KYA document .\n* @param kya The new KYA document or reference .\n*/\nfunction updateKYA ( string calldata kya) external onlyOwner {\n_updateKYA ( kya );\n}",
+            "link": null,
+            "description": "InSwarm Bundles , there is a privileged account owner(as well as the controlled operator). This\naccount plays a critical role in governing and regulating the system-wide operations (e.g., conﬁgure\nparameters, whitelist assets, and collect annual fees). Our analysis shows that this privileged account\nneeds to be scrutinized. In the following, we use the xGoldcontract as an example and show the\nrepresentative functions potentially aﬀected by the privileged account.\nMaxArraySizeReached ( assets . length ));\n13/16 PeckShield Audit Report #: 2024-250Public\nListing 3.3: Privileged Operations in xGold\nWe understand the need of the privileged functions for proper protocol operations, but at the\nsame time the extra power to the owner may also be a counter-party risk to the protocol users.\nTherefore, we list this concern as an issue here from the audit perspective and highly recommend\nmaking these privileges explicit or raising necessary awareness among protocol users.",
+            "severity": "Medium",
+            "tag": "Security Features [3]",
+            "recommendation": "Recommendation Make the list of extra privileges granted to Dotcexplicit to protocol users.",
+            "status": "Status This issue has been mitigated as the team conﬁrms the use of a multi-sig to manage"
+        }
+    ]
+}

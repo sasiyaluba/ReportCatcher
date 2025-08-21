@@ -1,0 +1,37 @@
+{
+    "audit_report_name": "",
+    "project_vuln_github": "https://github.com/FEGrox/migrators.git/commit/f292b7d",
+    "project_fixed_github": "https://github.com/FEGrox/migrators.git/commit/da5e9d7",
+    "findings": [
+        {
+            "title": "Incorrect roundROX() Logic in Migrator",
+            "code": "function roundROX () public view returns ( uint256 round ) {\nround = 1;\nfor ( uint256 i = 0; i < 26; i ++) {\nif( block . timestamp > timer + timerROX ) {\nround += 1;\nif( round == 25) {\nbreak ; // failsafe\n}\n}\n}\n}",
+            "link": null,
+            "description": "The Migrator provides users the ability to migrate their old FEGto the new one. It accepts the old\nFEGtokens that are directly held by users or staked in the FEGstake/FEGstakeV2 contracts. In order to\nfacilitate users migration, it provides two ways for users to migrate their tokens. Firstly, users can\nmigrate their FEGtokens on hand or staked in the FEGstake/FEGstakeV2 contracts separately. Secondly,\nusers can migrate all their FEGtokens in one step.\nWhile examining the next approach to claim or stake the migrated new tokens, we notice the\nprotocol enforces the need of multiple rounds and the current round calculation logic has an issue that\nneeds to be ﬁxed. In the following, we show the implementation of the related roundROX() routine.\nThis routine computes the current round that is available to claim or stake the migrated new tokens.\nIt comes to our attention that the internal if-condition should be revised as if(block.timestamp >\ntimer + (timerROX*round)) .\n11/16 PeckShield Audit Report #: 2024-147Public\nListing 3.1: Migrator::roundROX()",
+            "severity": "Medium",
+            "tag": "Business Logic [4]",
+            "recommendation": "Recommendation Properly revise the roundROX() to compute the correct round number.",
+            "status": "Status The issue has been ﬁxed by the following commit: 18dcb75."
+        },
+        {
+            "title": "Revisited FEG Claim Logic in claimFEGRelease()",
+            "code": "function claimFEGRelease ( uint256 amt , uint16 toChain ) external noReentrant payable {\nrequire ( ! e x p i r e d [ msg.sender ] ,\" expired wallet \" ) ;\nrequire ( convertEnabledROX [ msg.sender ] ,\" not ready \" ) ;\nrequire (block .timestamp > l a s t C l a i m e d [ msg.sender ] + 1 hours ,\"1 day cooldown \" ) ;\nrequire ( amt > 0 , \" cannot claim 0\" ) ;\nrequire ( totalFEGFromROXAvailable [ msg.sender ] >= amt , \" over \" ) ;\nuint256 t o t = roundROX ( ) ∗FEGperDist [ msg.sender ] ;\nuint256 amtOpen = t o t −FEGfromROX [ msg.sender ] ;\nrequire ( amt >= amtOpen , \" not enough open \" ) ;\nl a s t C l a i m e d [ msg.sender ] = block .timestamp ;\nFEGfromROX [ msg.sender ] += amt ;\ntotalFEGFromROXAvailable [ msg.sender ]−= amt ;\ni f( toChain == 0) {\nT r a n s f e r H e l p e r . s a f e T r a n s f e r (NEW_FEG, msg.sender , amt ) ;\n}\ni f( toChain > 0) {\naddress brd = br ( dataread ) . bridgeSD (NEW_FEG) ;\n(uint256 cost , ) = br ( brd ) . c o s t B r i d g e ( toChain ) ;\nrequire (msg.value >= cost , \" insufficient fee \" ) ;\nbr ( brd ) . b r i d g e { value : c o s t }( toChain , amt , msg.sender ) ;\n}\nemit FEGClaimedForROX ( msg.sender , amt , toChain ) ;\n}",
+            "link": null,
+            "description": "As mentioned earlier, the Migrator provides users the ability to migrate their old FEGto the new one.\nThe migrated new tokens can be claimed in multiple rounds. Each round will allow the user to claim\nFEGperDist amount of FEG. In the process of examining the actual claim logic, we notice an issue that\nincorrectly validate the total amount of tokens to claim.\nTo elaborate, we show below the related routine, i.e., claimFEGRelease() . It basically computes\nthe number of eligible rounds and then total amount to claim. However, it comes to our attention\nthat the maximum amount to claim is computed in amtOpen, which should be used to check the\nrequest amount as require(amt <= amtOpen , not current require(amt >= amtOpen (line 216). Note\nanother routine stakeFEGRelease() shares the same issue.\n12/16 PeckShield Audit Report #: 2024-147Public\nListing 3.2: Migrator :: claimFEGRelease()",
+            "severity": "Low",
+            "tag": "Business Logic [4]",
+            "recommendation": "Recommendation Revisit the above routines to properly validate the user input amount to\nclaim.",
+            "status": "Status The issue has been ﬁxed by the following commits: 18dcb75and da5e9d7."
+        },
+        {
+            "title": "Trust Issue of Admin Keys",
+            "code": "function s e t L i v e ( bool _bool ) external {\nrequire ( dr ( dataread ) . superAdmin ( msg.sender ) ) ;\nl i v e = _bool ;\n}\nfunction setBurnThreshold ( uint256 amt ) external {\nrequire ( dr ( dataread ) . superAdmin ( msg.sender ) ) ;\nburnThreshold = amt ;\n}\nfunction setExp ( address user , bool _bool ) external {\nrequire ( dr ( dataread ) . isAdmin ( msg.sender ) ) ;\ne x p i r e d [ u s e r ] = _bool ;\n}\n. . .\nfunction saveLostTokens ( address toSave ) external {// added function to save any lost\nrequire (OLDFEG != toSave , \" Can ’t extract FEG \" ) ;\nrequire (FEG != toSave , \" Can ’t extract FEG \" ) ;// only burn for backing\nrequire (V_2 != toSave , \" Can ’t extract V -2\" ) ;\nrequire (WETH( ) != toSave , \" Can ’t extract WETH \" ) ;\nrequire ( dr ( dataread ) . superAdmin ( msg.sender ) ) ;\nuint256 toSend = IERC20 ( toSave ) . balanceOf ( address (t h i s ) ) ;\nT r a n s f e r H e l p e r . s a f e T r a n s f e r ( toSave , dev , toSend ) ;\nemit SaveLostTokens ( toSave , toSend ) ;\n}",
+            "link": null,
+            "description": "In the Migrator contract, there is a privileged account, i.e., admin, that can rescue tokens from the\ncontract. Our analysis shows that the privileged account need to be scrutinized. In the following, we\nshow the function potentially aﬀected by the privilege of the adminaccount.\ntokens\n13/16 PeckShield Audit Report #: 2024-147Public\nListing 3.3: Example Privileged Operations in Migrator\nWe understand the need of the privileged function for contract maintenance, but at the same\ntime the extra power to the adminmay also be a counter-party risk to the protocol users. It is\nworrisome if the privileged adminaccount is plain EOA account. Note that a multi-sig account could\ngreatly alleviate this concern, though it is still far from perfect. Speciﬁcally, a better approach is to\neliminate the administration key concern by transferring the role to a community-governed DAO.",
+            "severity": "Medium",
+            "tag": "Security Features [3]",
+            "recommendation": "Recommendation Promptly transfer the privileged account to the intended DAO-like governance\ncontract. All changed to privileged operations may need to be mediated with necessary timelocks.\nEventually, activate the normal on-chain community-based governance life-cycle and ensure the in-\ntended trustless nature and high-quality distributed governance.",
+            "status": "Status This issue has been mitigated as the team conﬁrms they plan to use multi-sig for the"
+        }
+    ]
+}

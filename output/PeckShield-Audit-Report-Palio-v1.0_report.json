@@ -1,0 +1,17 @@
+{
+    "audit_report_name": "",
+    "project_vuln_github": "https://github.com/XterioTech/xt-contracts.git/commit/5ec664b",
+    "project_fixed_github": "",
+    "findings": [
+        {
+            "title": "Trust Issue of Admin Keys",
+            "code": "function ERC721_mint (\naddress _tokenContract ,\naddress _recipient ,\nuint256 _tokenId\n) external override onlyWithMintAccess ( _tokenContract ) {\nIBasicERC721 ( _tokenContract ). mint ( _recipient , _tokenId );\n}\n\n/**\n* Call ‘mint ‘ function on a BasicERC721 contract through gateway\n*/\nfunction ERC721_mintBatch (\naddress _tokenContract ,\naddress _recipient ,\nuint256 [] calldata _tokenId\n) external override onlyWithMintAccess ( _tokenContract ) {\nIBasicERC721 ( _tokenContract ). mintBatch ( _recipient , _tokenId );\n}\n\n/**\n* Call ‘setURI ‘ function on a BasicERC721 contract through gateway\n*/\nfunction ERC721_setURI (\naddress _tokenContract ,\nstring calldata _newURI\n) external override onlyManagerOrGateway ( _tokenContract ) {\nIBasicERC721 ( _tokenContract ). setURI ( _newURI );\n}\n\n/**\n* Call ‘mint ‘ function on a BasicERC1155 contract through gateway\n*/\nfunction ERC1155_mint (\naddress _tokenContract ,\naddress _account ,\nuint256 _id ,\nuint256 _amount ,\nbytes calldata _data\n) external override onlyWithMintAccess ( _tokenContract ) {\nIBasicERC1155 ( _tokenContract ). mint ( _account , _id , _amount , _data );\n}",
+            "link": null,
+            "description": "In the Palioprotocol, there is a privileged account (with the operator/minter assignment) that plays\na critical role in governing and regulating the system-wide operations (e.g., assign roles and conﬁgure\nfee parameters). It also has the privilege to control or govern the ﬂow of assets managed by this\nprotocol. Our analysis shows that the privileged account needs to be scrutinized. In the following,\nwe examine the privileged account and the related privileged accesses in current contracts.\n11/14 PeckShield Audit Report #: 2025-091Public\nListing 3.1: Example Privileged Operations in TokenGateway\nWe understand the need of the privileged functions for contract maintenance, but at the same\ntime the extra power to the administrative account may also be a counter-party risk to the protocol\nusers. It would be worrisome if the privileged administrative account is a plain EOA account. Note\nthat a multi-sig account could greatly alleviate this concern, though it is still far from perfect.\nSpeciﬁcally, a better approach is to eliminate the administration key concern by transferring the role\nto a community-governed DAO.",
+            "severity": "Medium",
+            "tag": "Security Features [2]",
+            "recommendation": "Recommendation Promptly transfer the privileged account to the intended DAO-like governance\ncontract. All changed to privileged operations may need to be mediated with necessary timelocks.\nEventually, activate the normal on-chain community-based governance life-cycle and ensure the in-\ntended trustless nature and high-quality distributed governance.",
+            "status": "Status This issue has been mitigated as the team makes use of a multi-sig account to hold the"
+        }
+    ]
+}

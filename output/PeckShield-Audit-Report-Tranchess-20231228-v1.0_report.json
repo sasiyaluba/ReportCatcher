@@ -1,0 +1,47 @@
+{
+    "audit_report_name": "",
+    "project_vuln_github": "https://github.com/tranchess/contract-core.git/commit/a50b8a6",
+    "project_fixed_github": "",
+    "findings": [
+        {
+            "title": "Lack of frozen Update in FundV5",
+            "code": "function settle () external nonReentrant onlyNotFrozen {\nuint256 day = currentDay ;\nrequire ( day != 0, \" Not initialized \");\nrequire ( block . timestamp >= day , \" The current trading year does not end yet \");\nuint256 price = twapOracle . getTwap ( day );\nrequire ( price != 0, \" Underlying price for settlement is not ready yet\");\n\nIPrimaryMarketV3 ( _primaryMarket ). settle ( day );\n\n// Calculate NAV\nuint256 underlying = getTotalUnderlying ();\n...\n} ...\n\nmodifier onlyNotFrozen () {\nrequire (! frozen , \" Frozen \");\n_;\n}",
+            "link": null,
+            "description": "The latest Tranchess protocol features a core FundV5contract with wstETHas the underlying asset.\nThe new fund benchmarks the share’s net asset values against ETHas well as replaces the protocol\nfee and daily settlement with a ﬁxed yearly rebalance. It also supports the frozen ﬂag to pause the\nfund operation permanently. While examining the frozen support, we notice the related update logic\nis missing.\nTo elaborate, we show below the related settle() function, which has a onlyNotFrozen modiﬁer.\nWhen the fund contract is frozen, it will not be able to perform any settlement. However, it comes\nto our attention the frozenﬂag behind this modiﬁer is never updated.\n12/18 PeckShield Audit Report #: 2023-295Public\nListing 3.1: FundV5::settle()",
+            "severity": "Medium",
+            "tag": "Business Logic [6]",
+            "recommendation": "Recommendation Properly update the frozenﬂag with necessary caller veriﬁcation.",
+            "status": "Status The issue has been ﬁxed by the following commit: d74714d."
+        },
+        {
+            "title": "Timely Fee Distribution Checkpoint Upon Fee Rate Change",
+            "code": "function _updateAdminFeeRate ( uint256 newAdminFeeRate ) private {\nrequire ( newAdminFeeRate <= MAX_ADMIN_FEE_RATE , \" Cannot exceed max admin fee rate\nadminFeeRate = newAdminFeeRate ;\nemit AdminFeeRateUpdated ( newAdminFeeRate );\n}\n\nfunction updateAdminFeeRate ( uint256 newAdminFeeRate ) external onlyOwner {\n_updateAdminFeeRate ( newAdminFeeRate );\n}",
+            "link": null,
+            "description": "The latest Tranchess protocol has a key FeeDistributor contract, which is designed to keep track of\nprotocol-wide fee/reward distribution. We notice the reward distribution will be charged with certain\nadmin fee and the admin fee rate may be dynamically updated upon governance adjustment. While\nexamining the admin fee rate change, we notice the current implementation may be improved to\ntimely checkpoint fee distribution.\nTo elaborate, we show below the related updateAdminFeeRate() function, which is rather straight-\nforward in updating the adminFeeRate parameter. However, it does not bring the current fee/reward\nup to speed. In other words, we suggest to timely call _checkpoint() before the new admin fee rate\nis applied.\n\");\nListing 3.2: FeeDistributor::updateAdminFeeRate()",
+            "severity": "Low",
+            "tag": "Business Logic [6]",
+            "recommendation": "Recommendation Revise the above logic to timely call _checkpoint() before applying the new\nadmin fee rate.\n13/18 PeckShield Audit Report #: 2023-295Public",
+            "status": "Status The issue has been ﬁxed by the following commit: 0d16b6d."
+        },
+        {
+            "title": "Suggested Variable Renaming in",
+            "code": "function create (\naddress recipient ,\nbool isWrapped ,\nuint256 underlying ,\nuint256 minOutQ ,\nuint256 version\n) public returns ( uint256 outQ ) {\nif ( isWrapped ) {\nIERC20 ( _stETH ). safeTransferFrom ( msg . sender , address ( this ), underlying );\nunderlying = IWstETH ( _wstETH ). wrap ( underlying );\nIERC20 ( _wstETH ). safeTransfer ( address ( primaryMarket ), underlying );\n} else {\nIERC20 ( _wstETH ). safeTransferFrom ( msg . sender , address ( primaryMarket ),\n}\noutQ = primaryMarket . create ( recipient , minOutQ , version );\n}",
+            "link": null,
+            "description": "Thelatest Tranchess protocolhasprovidedanumberofroutercontracts,e.g., WstETHPrimaryMarketRouter\n. While examining these router contracts, we notice certain function arguments may be better\nrenamed for improved code readability.\nIn the following, we use the create() function as an example. This function is a wrapper to call\nthe same function in primaryMarket . However, it does provide the support of wrapping stETHinto\nwstETHwhen the given argument of isWrapped is true. With that, we suggest to rename this argument\ntoneedWrap. The same suggestion is also applicable to another routine createAndSplit() .\nunderlying );\nListing 3.3: WstETHPrimaryMarketRouter::create()",
+            "severity": "Informational",
+            "tag": "Coding Practices [5]",
+            "recommendation": "Recommendation Rename the above argument for improved code readability. Note another\ncontract VestingEscrow can be similarly improved by renaming isDisabled with notDisabled .\n14/18 PeckShield Audit Report #: 2023-295Public",
+            "status": "Status ﬁxed by the following commit: c1e401e."
+        },
+        {
+            "title": "Trust Issue of Admin Keys",
+            "code": "function proposePrimaryMarketUpdate ( address newPrimaryMarket ) external onlyOwner {\n_proposePrimaryMarketUpdate ( newPrimaryMarket );\n}\n\nfunction applyPrimaryMarketUpdate ( address newPrimaryMarket ) external onlyOwner {\nrequire (\nIPrimaryMarketV3 ( _primaryMarket ). canBeRemovedFromFund () ,\n\" Cannot update primary market \"\n);\n_applyPrimaryMarketUpdate ( newPrimaryMarket );\n}\n\nfunction proposeStrategyUpdate ( address newStrategy ) external onlyOwner {\n_proposeStrategyUpdate ( newStrategy );\n}\n\nfunction applyStrategyUpdate ( address newStrategy ) external onlyOwner {\nrequire ( _totalDebt == 0, \" Cannot update strategy with debt \");\n_applyStrategyUpdate ( newStrategy );\n}\n\nfunction _updateTwapOracle ( address newTwapOracle ) private {\ntwapOracle = ITwapOracleV2 ( newTwapOracle );\nemit TwapOracleUpdated ( newTwapOracle );\n}\n\nfunction updateTwapOracle ( address newTwapOracle ) external onlyOwner {\n_updateTwapOracle ( newTwapOracle );\n}",
+            "link": null,
+            "description": "In the Tranchess protocol, there is a privileged owneraccount that plays a critical role in governing and\nregulating the protocol-wide operations (e.g., conﬁguring various system parameters). It also has the\nprivilege to control or govern the ﬂow of assets managed by this protocol. Our analysis shows that\nthe privileged account needs to be scrutinized. In the following, we examine the privileged account\nand their related privileged accesses in current contracts.\n15/18 PeckShield Audit Report #: 2023-295Public\nListing 3.4: Example Privileged Operations in the FundV5Contract\nIn addition, we notice the owneraccount that is able to adjust various protocol-wide risk parame-\nters. Apparently, if the privileged owneraccount is a plain EOA account, this may be worrisome and\npose counter-party risk to the protocol users. Note that a multi-sig account could greatly alleviate\nthis concern, though it is still far from perfect. Speciﬁcally, a better approach is to eliminate the\nadministration key concern by transferring the role to a community-governed DAO. In the meantime,\na timelock-based mechanism can also be considered as mitigation.\nMoreover, it should be noted that if current contracts need to be deployed behind a proxy, there\nis a need to properly manage the proxy-admin privileges as they fall in this trust issue as well.",
+            "severity": "Low",
+            "tag": "Security Features [4]",
+            "recommendation": "Recommendation Promptly transfer the privileged account to the intended DAO-like governance\ncontract. All changed to privileged operations may need to be mediated with necessary timelocks.\nEventually, activate the normal on-chain community-based governance life-cycle and ensure the in-\ntended trustless nature and high-quality distributed governance.",
+            "status": "Status This issue has been conﬁrmed and partially mitigated. Especially, for all admin-level"
+        }
+    ]
+}

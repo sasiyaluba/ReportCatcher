@@ -1,0 +1,27 @@
+{
+    "audit_report_name": "",
+    "project_vuln_github": "",
+    "project_fixed_github": "",
+    "findings": [
+        {
+            "title": "Suggested Sorted Withdrawal Rules in StakingContract",
+            "code": "function initialize (\naddress _stakingToken ,\nuint256 _stakeDeadline ,\nuint256 _maxCap ,\naddress _projectOwner ,\nWithdrawalRule [] memory _withdrawalRules ,\nbool _earlyWithdrawalEnabled\n) public initializer {\nif ( _stakeDeadline < block . timestamp ) revert InvalidDate ();\nif ( _stakingToken == address (0)) revert ZeroAddressToken ();\nif ( _projectOwner == address (0)) revert ZeroAddress ();\nif ( _maxCap == 0) revert InvalidCap ();\n\nstakingToken = IERC20 ( _stakingToken );\nstakeDeadline = _stakeDeadline ;\nmaxCap = _maxCap ;\nprojectOwner = _projectOwner ;\nearlyWithdrawalEnabled = _earlyWithdrawalEnabled ;\n\nfor ( uint256 i = 0; i < _withdrawalRules . length ; i ++) {\nwithdrawalRules . push ( _withdrawalRules [i]);\n}\n}",
+            "link": null,
+            "description": "In the audited GAINS Staking protocol, each staking may be rewarded based on the staking period.\nIn order to properly conﬁgure the staking duration-based reward, the protocol has the support of\nso-called withdrawalRules . In the process of examining the withdrawal rules, we notice they can be\nbetter initialized and stored.\nTo elaborate, we show below the related initialize() routine. As the name indicates, this routine\nis used to initialize the staking parameters, including withdrawalRules . However, it comes to our\nattention that the staking APYis computed based on the decreasing index from the withdrawalRules\nby comparing the staking duration. With that, there is an implicit assumption in assuming the given\nwithdrawalRules are sorted with the increasing longer staking duration. With that, we suggest to\nexplicitly validate the given withdrawalRules are sorted with increasing staking duration.\n11/15 PeckShield Audit Report #: 2004-227Public\nListing 3.1: StakingContract::initialize()\nWiththat,wecanfurtheroptimizetwohelperroutines,i.e., getMinimumDuration() and getMaxStakeDuration\n(). These two routines are greatly simpliﬁed since the withdrawalRules are now sorted.",
+            "severity": "Low",
+            "tag": "Business Logic [4]",
+            "recommendation": "Recommendation Revise the above initialize() routine to ensure the withdrawalRules are\nproperly sorted.",
+            "status": "Status This issue has been ﬁxed in the following commit: 1d295a8."
+        },
+        {
+            "title": "Suggested Immutable Storage State When Assigned Only in",
+            "code": "c o n t r a c t S t a k i n g C o n t r a c t F a c t o r y i s Ownable {\na d d r e s s p u b l i c implementation ;\n// Mapping from token address to array of deployed staking contracts\nmapping ( a d d r e s s = > a d d r e s s [ ] ) p u b l i c stakingContractsByToken ;\n. . .\n}",
+            "link": null,
+            "description": "Since version 0:6:5,Solidity introduces the feature of declaring a state as immutable . An immutable\nstate variable can only be assigned during contract creation, but will remain constant throughout the\nlife-time of a deployed contract. The main beneﬁt of declaring a state as immutable is that reading\nthe state is signiﬁcantly cheaper than reading from regular storage, since it is not stored in storage\nanymore. Instead, an immutable state will be directly inserted into the runtime code.\nThis feature is introduced based on the observation that the reading and writing of storage-based\ncontract states are gas-expensive. Therefore, it is always preferred if we can reduce, if not eliminate,\nstorage reading and writing as much as possible. Those state variables that are written only once\nare candidates of immutable states under the condition that each ﬁts the pattern, i.e., “a constant,\nonce assigned in the constructor, is read-only during the subsequent operation.”\n12/15 PeckShield Audit Report #: 2004-227Public\nIn the following, we show the key state variables deﬁned in StakingContractFactory . If there is no\nneed to dynamically update these key state variables after the construction, they can be declared as\neither constants or immutable for gas eﬃciency. In particular, the state variable implementation can\nbe deﬁned as immutable as they will not be changed after its initialization in constructor() .\nListing 3.2: Key Storage State in StakingContractFactory",
+            "severity": "Low",
+            "tag": "Coding Practices [3]",
+            "recommendation": "Recommendation Revisit the state variables deﬁnition and make extensive use of immutable\nstates for gas eﬃciency.",
+            "status": "Status This issue has been ﬁxed in the following commit: 1d295a8."
+        }
+    ]
+}

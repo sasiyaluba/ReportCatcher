@@ -1,0 +1,107 @@
+{
+    "audit_report_name": "",
+    "project_vuln_github": "",
+    "project_fixed_github": "",
+    "findings": [
+        {
+            "title": "Misleading Return Code in Dispatcher",
+            "code": "function t r i g g e r ( ) external returns (bool ) {\nuint256 r e s e r v e = g e t R e s e r v e ( ) ;\nuint256 denominator = r e s e r v e . add ( g e t P r i n c i p l e ( ) ) ;\nuint256 reserveMax = r e s e r v e U p p e r L i m i t ∗denominator / 1000;\nuint256 r e s e r v e M i n = r e s e r v e L o w e r L i m i t ∗denominator / 1000;\nuint256 amounts ;\ni f( r e s e r v e > reserveMax ) {\namounts = r e s e r v e *reserveMax ;\namounts = amounts / e x e c u t e U n i t ∗e x e c u t e U n i t ;\ni f( amounts != 0) {\ni n t e r n a l D e p o s i t ( amounts ) ;\n}\n}e l s e i f ( r e s e r v e < r e s e r v e M i n ) {\namounts = r e s e r v e M i n *r e s e r v e ;\namounts = amounts / e x e c u t e U n i t ∗e x e c u t e U n i t ;\ni f( amounts != 0) {\nw i t h d r a w P r i n c i p l e ( amounts ) ;\n}\n}\nreturn true ;\n}",
+            "link": null,
+            "description": "In DIP001, the Dispatcher is designed to distribute digital assets between diﬀerent yield generating\nprotocols. Speciﬁcally, the trigger() function is used to trigger the re-balance process when the\namount of reserved assets is below reserveMin or above reserveMax . However, the function always\nreturns truewhether internalDeposit() orwithdrawPrinciple() are literally triggered or not. This\nmakes the return code meaningless.\n12/30 PeckShield Audit Report #: 2020-03Conﬁdential\nListing 3.1: contracts/Dispatcher. sol",
+            "severity": "Informational",
+            "tag": "Error Conditions, Return Val-",
+            "recommendation": "",
+            "status": "ues, Status Codes [14]"
+        },
+        {
+            "title": "Missing Check before Withdrawing Principle",
+            "code": "function w i t h d r a w P r i n c i p l e ( uint256 _amount ) i n t e r n a l {//\nuint256 i ;\nuint256 _amounts = _amount ;\nuint256 amountsFromTH ;\nuint256 t h C u r r e n t B a l a n c e ;\nuint256 amountsToSatisfiedAimedPropotion ;\nuint256 t o t a l B a l a n c e A f t e r W i t h d r a w = g e t P r i n c i p l e ( ) . sub ( _amounts ) ;\nTargetHandler memory _th ;\nfor( i = 0 ; i < t h s . length ; ++i ) {\n_th = t h s [ i ] ;\namountsFromTH = 0 ;\nt h C u r r e n t B a l a n c e = g e t T H P r i n c i p l e ( i ) ;\namountsToSatisfiedAimedPropotion = t o t a l B a l a n c e A f t e r W i t h d r a w . mul ( _th .\ni f( t h C u r r e n t B a l a n c e < amountsToSatisfiedAimedPropotion ) {\ncontinue ;\n}e l s e {\namountsFromTH = t h C u r r e n t B a l a n c e *amountsToSatisfiedAimedPropotion ;\ni f( amountsFromTH > _amounts ) {\namountsFromTH = _amounts ;\n_amounts = 0 ;\n}e l s e {\n_amounts *= amountsFromTH ;\n}\nI T a r g e t H a n d l e r ( _th . t a r g e t H a n d l e r A d d r ) . withdraw ( amountsFromTH ) ;\n}\n}\n}",
+            "link": null,
+            "description": "In the Dispatcher contract, the trigger() function calls deposit()/ withdraw() of the corresponding\ntarget handler to re-balance the digital assets distribution. We noticed that in internalDeposit() ,\nthe amount to be deposited is validated such that the underlying deposit() is only invoked when the\n13/30 PeckShield Audit Report #: 2020-03Conﬁdential\namount is greater than 0. However, the validation is not applied on the withdraw() case. Speciﬁcally,\nthe withdrawPrinciple() does not validate the amount to be withdrew before calling the underlying\nwithdraw() .\naimedPropotion ) / 1000;\nListing 3.3: contracts/Dispatcher. sol",
+            "severity": "Informational",
+            "tag": "Error Conditions, Return Val-",
+            "recommendation": "",
+            "status": "ues, Status Codes [14]"
+        },
+        {
+            "title": "Wrong Proportion After Adding/Removing Target Handlers",
+            "code": "function removeTargetHandler ( address _targetHandlerAddr , uint256 _index ) external auth\nuint256 length = t h s . length ;\nrequire (length != 1 , \" can not remove the last target handler \" ) ;\nrequire ( _index < length ,\" not the correct index \" ) ;\nrequire ( t h s [ _index ] . t a r g e t H a n d l e r A d d r == _targetHandlerAddr , \" not the correct index\nrequire ( g e t T H P r i n c i p l e ( _index ) == 0 , \" must drain all balance in the target handler \" )\nt h s [ _index ] = t h s [ length *1 ] ;\nt h s . length **;\nreturn true ;\n}",
+            "link": null,
+            "description": "While initializing the Dispatcher contract, we can add multiple target handlers with an array along\nwith the corresponding proportion array. Essentially, the constructor of Dispatcher ensure the sum\nof the proportion bound with each target handler is 1000, which makes 100~of the digital assets\ndeposited into target handlers are distributed. Beyond the initialization process, removeTargetHandler\n()/ addTargetHandle() could be used to dynamically remove/add target handlers. However, the\ncurrentimplementationof removeTargetHandler()/ addTargetHandle() doesnotvalidatetheproportion\nafter adding/removing a target handler, leading to invalid proportion settings. For example, when\nthe privileged user adds or removes a target handler but forgets to re-org the proportion settings with\nsetAimedPropotion , the sum of all aimedPropotion would be not equal to 1000. Moreover, even if the\nprivileged user does re-org the proportion settings, there’s still a time window that the proportion\nsettings is in a wrong state. This leads to a possible front-running attack.\n15/30 PeckShield Audit Report #: 2020-03Conﬁdential\nreturns (bool ) {\nor address \" ) ;\n;\nListing 3.5: removeTargetHandler() contracts/Dispatcher. sol",
+            "severity": "Medium",
+            "tag": "Business Logics [13]",
+            "recommendation": "",
+            "status": "ues, Status Codes [14]"
+        },
+        {
+            "title": "Excessive Owner Privileges",
+            "code": "",
+            "link": null,
+            "description": "The current version of DIP001 does not implement the management contract which applies DAO\nmanagementscheme. Withthatbeingsaid,allprivilegedfunctionsin Dispatcher and DispatcherEntrance\nare controlled by the user having the auth key. That powerful auth key can be used to change the\naimed proportion, set the beneﬁciary address, etc. It would be a single point of failure if the privileged\nuser is compromised, leading to security risks to users’ assets.",
+            "severity": "Informational",
+            "tag": "Business Logics [13]",
+            "recommendation": "",
+            "status": "ues, Status Codes [14]"
+        },
+        {
+            "title": "Gas Consumption Optimization",
+            "code": "// token deposit\nfunction d e p o s i t ( uint256 _amounts ) external auth returns (uint256 ) {\ni f( IERC20 ( token ) . balanceOf ( address (t h i s ) ) >= _amounts ) {\ni f( ILendFMe ( t a r g e t Ad d r ) . s u p p l y ( address ( token ) , _amounts ) == 0) {\np r i n c i p l e = add ( p r i n c i p l e , _amounts ) ;\nreturn 0 ;\n}\n}\nreturn 1 ;\n}",
+            "link": null,
+            "description": "InCompoundHandler , the deposit() does not validate the _amounts, which is waste of gas. Speciﬁcally,\nin the case that _amounts = 0 , the principle would not change after some no-eﬀect code which\nconsumes gas.\n17/30 PeckShield Audit Report #: 2020-03Conﬁdential\nListing 3.7: contracts/handlers/CompoundHandler.sol",
+            "severity": "Informational",
+            "tag": "Resource Management [15]",
+            "recommendation": "",
+            "status": "ues, Status Codes [14]"
+        },
+        {
+            "title": "Wrong Proportion After Setting Aimed Proportion",
+            "code": "",
+            "link": null,
+            "description": "",
+            "severity": "Informational",
+            "tag": "Business Logics [13]",
+            "recommendation": "",
+            "status": "ues, Status Codes [14]"
+        },
+        {
+            "title": "Insuﬃcient Validation to Target Handler",
+            "code": "). However, the validation is insuﬃcient here. For example, if the contract is set to be controlled\nfunction addTargetHandler ( address _targetHandlerAddr , uint256 [ ] c a l l d a t a _thPropotion )\nuint256 length = t h s . length ;\nuint256 sum = 0 ;\nuint256 i ;\nTargetHandler memory _th ;\n\nfor( i = 0 ; i < length ; ++i ) {\n_th = t h s [ i ] ;\nrequire ( _th . t a r g e t H a n d l e r A d d r != _targetHandlerAddr , \" exist target handler \" ) ;\n}\nt h s . push ( TargetHandler ( _targetHandlerAddr , I T a r g e t H a n d l e r ( _targetHandlerAddr ) .\n\nrequire ( t h s . length == _thPropotion . length ,\" wrong length \" ) ;\nfor( i = 0 ; i < _thPropotion . length ; ++i ) {\nsum += _thPropotion [ i ] ;\n}\nrequire (sum == 1000 , \" the sum of propotion must be 1000 \" ) ;\nfor( i = 0 ; i < _thPropotion . length ; ++i ) {\n_th = t h s [ i ] ;\n_th . aimedPropotion = _thPropotion [ i ] ;\nt h s [ i ] = _th ;\n}\nreturn true ;\n}",
+            "link": null,
+            "description": "Whileaddinganewtargethandler,wenoticedthatDIP001validatesthe _targetHandlerAddr bycalling\nthegetTargetAddress() to ensure that the contract has the corresponding interface implemented (line\nby a malicious owner, the assets deposited into it could be in risks.\nexternal auth returns (bool ) {\ngetTargetAddress ( ) , 0) ) ;\nListing 3.9: contracts/Dispatcher. sol",
+            "severity": "Informational",
+            "tag": "Error Conditions, Return Val-",
+            "recommendation": "",
+            "status": "ues, Status Codes [14]"
+        },
+        {
+            "title": "Redundant Code in Dispatcher",
+            "code": "",
+            "link": null,
+            "description": "",
+            "severity": "Informational",
+            "tag": "Coding Practices [11]",
+            "recommendation": "",
+            "status": "ues, Status Codes [14]"
+        },
+        {
+            "title": "Optimization Suggestions",
+            "code": "function g e t P r o f i t ( ) public view returns (uint256 ) {\nuint256 _balance = getBalance ( ) ;\nuint256 _ p r i n c i p l e = g e t P r i n c i p l e ( ) ;\nuint256 _unit = I D i s p a t c h e r ( d i s p a t c h e r ) . g e t E x e c u t e U n i t ( ) ;\ni f( _balance < _ p r i n c i p l e ) {\nreturn 0 ;\n}e l s e {\nuint256 _amounts = sub ( _balance , _ p r i n c i p l e ) ;\n_amounts = _amounts / _unit ∗_unit ;\nreturn _amounts ;\n}\n}",
+            "link": null,
+            "description": "InCompoundHandler , oneofthetargethandler, the getProfit() functioncouldbeoptimizedbyreducing\nthe calculation in the case _balance == _principle . Speciﬁcally, when _balance == _principle , the\n_amounts in line 99would be 0which means line 100is not necessary.\n20/30 PeckShield Audit Report #: 2020-03Conﬁdential\nListing 3.11: contracts/handlers/CompoundHandler.sol",
+            "severity": "Informational",
+            "tag": "Behavioral Issues [12]",
+            "recommendation": "",
+            "status": "ues, Status Codes [14]"
+        },
+        {
+            "title": "Other Suggestions",
+            "code": "function g e t P r o f i t ( ) public view returns (uint256 ) {\nuint256 _balance = getBalance ( ) ;\nuint256 _ p r i n c i p l e = g e t P r i n c i p l e ( ) ;\nuint256 _unit = I D i s p a t c h e r ( d i s p a t c h e r ) . g e t E x e c u t e U n i t ( ) ;\ni f( _balance < _ p r i n c i p l e ) {\nreturn 0 ;\n}e l s e {\nuint256 _amounts = sub ( _balance , _ p r i n c i p l e ) ;\n_amounts = _amounts / _unit ∗_unit ;\nreturn _amounts ;\n}\n}",
+            "link": null,
+            "description": "InCompoundHandler , oneofthetargethandler, the getProfit() functioncouldbeoptimizedbyreducing\nthe calculation in the case _balance == _principle . Speciﬁcally, when _balance == _principle , the\n_amounts in line 99would be 0which means line 100is not necessary.\n20/30 PeckShield Audit Report #: 2020-03Conﬁdential\nListing 3.11: contracts/handlers/CompoundHandler.sol",
+            "severity": "",
+            "tag": "",
+            "recommendation": "",
+            "status": "ues, Status Codes [14]"
+        }
+    ]
+}

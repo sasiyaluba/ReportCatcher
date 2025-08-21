@@ -1,0 +1,6 @@
+{
+    "audit_report_name": "",
+    "project_vuln_github": "https://github.com/dynachain/contracts.git/commit/0aad523",
+    "project_fixed_github": "",
+    "findings": []
+}

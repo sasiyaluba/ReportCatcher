@@ -1,0 +1,27 @@
+{
+    "audit_report_name": "",
+    "project_vuln_github": "",
+    "project_fixed_github": "",
+    "findings": [
+        {
+            "title": "Improved ETH Transfer in UnwrapTokenV1::_transferEth()",
+            "code": "function _ t r a n s f e r E t h ( address _ r e c i p i e n t , uint256 _ethAmount ) i n t e r n a l v i r t u a l {\npayable ( _ r e c i p i e n t ) . t r a n s f e r ( _ethAmount ) ;\n}",
+            "link": null,
+            "description": "The UnwrapTokenV1 contract provides an interface, i.e., claimWithdraw() , for the user to claim the\nallocated ETH. The ETHis transferred to the user by calling the internal _transferEth() routine. While\nreviewing the implementation of the _transferEth() routine, we notice that the ETHtransfer may fail\nbecause of the possible Out-of-Gas .\nTo elaborate, we show below the code snippet of the _transferEth() routine, which is called from\ntheclaimWithdraw() routinetotransfer ETHtoitsclaimer. Aswecanseethe _transferEth() routinedi-\nrectlycallsthenative transfer() routine(line 337)totransfer ETH. However, itcomestoourattention\nthat the transfer() is not recommend to use any more since the EIP-1884 may increase the gas cost\nand the 2300gas limit may be exceeded. Check the following blog stop-using-soliditys-transfer-now\nfor the detail why the transfer() is not recommend any more.\nAs a result, the transfer() may revert and the ETHis locked in the contract. Based on this, we\nsuggest to use call()directly with value attached to transfer ETH.\nListing 3.1: UnwrapTokenV1::_transferEth()",
+            "severity": "Medium",
+            "tag": "Coding Practices [2]",
+            "recommendation": "Recommendation Revisit the _transferEth() routine to transfer ETHusing call().",
+            "status": "Status"
+        },
+        {
+            "title": "Trust Issue of Admin Keys",
+            "code": "function updateOracle ( address newOracle ) external onlyOwner {\nrequire (\nnewOracle != address (0) ,\n\" StakedTokenV1 : oracle is the zero address \"\n);\nrequire (\nnewOracle != oracle () ,\n\" StakedTokenV1 : new oracle is already the oracle \"\n);\nbytes32 position = _EXCHANGE_RATE_ORACLE_POSITION ;\nassembly {\nsstore ( position , newOracle )\n}\nemit OracleUpdated ( newOracle );\n}\n\nfunction updateEthReceiver ( address newEthReceiver ) external onlyOwner {\nrequire (\nnewEthReceiver != address (0) ,\n\" StakedTokenV1 : newEthReceiver is the zero address \"\n);\n\naddress currentReceiver = ethReceiver ();\nrequire ( newEthReceiver != currentReceiver , \" StakedTokenV1 : newEthReceiver is\n\nbytes32 position = _ETH_RECEIVER_POSITION ;\nassembly {\nsstore ( position , newEthReceiver )\n}\nemit EthReceiverUpdated ( currentReceiver , newEthReceiver );\n}\n\nfunction updateOperator ( address newOperator ) external onlyOwner {\nrequire (\nnewOperator != address (0) ,\n\" StakedTokenV1 : newOperator is the zero address \"\n);\n\naddress currentOperator = operator ();\nrequire ( newOperator != currentOperator , \" StakedTokenV1 : newOperator is already\n\nbytes32 position = _OPERATOR_POSITION ;\nassembly {\nsstore ( position , newOperator )\n}\nemit OperatorUpdated ( currentOperator , newOperator );\n}",
+            "link": null,
+            "description": "In the wBETHprotocol, there is a privileged account, i.e., owner, that plays a critical role in governing\nand regulating the system-wide operations (e.g., update the oracle, update the ethReceiver ). Our\nanalysis shows that this privileged account needs to be scrutinized. In the following, we use the\nStakedTokenV2 contract as an example and show the representative functions potentially aﬀected by\nthe privileges of the owneraccount.\nSpeciﬁcally,theprivilegedfunctionsin StakedTokenV2 allowforthe ownertoupdatethe masterMinter\nwho can add minters to mint/burn wBETHtokens, update the oracle who can set the exchange rate\nofwBETH:BETH , update the ethReceiver who will receive the staked ETH, update the operator who can\nmove the staked ETHto the ethReceiver , etc.\nalready the ethReceiver \");\n12/15 PeckShield Audit Report #: 2023-197Public\nthe operator \");\nListing 3.2: Example Privileged Operations in the StakedTokenV2 Contract\nWe understand the need of the privileged functions for contract maintenance, but at the same\ntime the extra power to the ownermay also be a counter-party risk to the protocol users. It is\nworrisome if the privileged owneraccount is a plain EOA account. Note that a multi-sig account\ncould greatly alleviate this concern, though it is still far from perfect. Speciﬁcally, a better approach\nis to eliminate the administration key concern by transferring the role to a community-governed DAO.",
+            "severity": "Low",
+            "tag": "Coding Practices [2]",
+            "recommendation": "Recommendation Promptly transfer the privileged account to the intended DAO-like governance\ncontract. All changed to privileged operations may need to be mediated with necessary timelocks.\nEventually, activate the normal on-chain community-based governance life-cycle and ensure the in-\ntended trustless nature and high-quality distributed governance.",
+            "status": "Status This issue has been conﬁrmed and the team will use a secure cold wallet scheme to"
+        }
+    ]
+}

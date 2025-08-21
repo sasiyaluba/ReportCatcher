@@ -1,0 +1,17 @@
+{
+    "audit_report_name": "",
+    "project_vuln_github": "",
+    "project_fixed_github": "",
+    "findings": [
+        {
+            "title": "Better Logic for Redeeming Fractional Deposit and Stable",
+            "code": "function r e d e e m F r a c t i o n a l D e p o s i t S h a r e s (\naddress f r a c t i o n a l D e p o s i t A d d r e s s ,\nuint256 fundingID\n)external nonReentrant {\nF r a c t i o n a l D e p o s i t f r a c t i o n a l D e p o s i t =\nF r a c t i o n a l D e p o s i t ( f r a c t i o n a l D e p o s i t A d d r e s s ) ;\n\nuint256 balance = f r a c t i o n a l D e p o s i t . balanceOf ( address (t h i s ) ) ;\nf r a c t i o n a l D e p o s i t . redeemShares ( balance , fundingID ) ;\n\nemit R e d e e m F r a c t i o n a l D e p o s i t S h a r e s (\nmsg.sender ,\nf r a c t i o n a l D e p o s i t A d d r e s s ,\nfundingID\n) ;\n}\n\nfunction r e d e e m S t a b l e c o i n ( uint256 amount )\nexternal\nnonReentrant\nreturns (uint256 actualRedeemedAmount )\n{\nrequire (now >= maturationTimestamp , \" ZeroCouponBond : not mature \" ) ;\n\nuint256 s t a b l e c o i n B a l a n c e = s t a b l e c o i n . balanceOf ( address (t h i s ) ) ;\nactualRedeemedAmount = amount > s t a b l e c o i n B a l a n c e\n? s t a b l e c o i n B a l a n c e\n: amount ;\n\n// burn ‘actualRedeemedAmount ‘ zero coupon bonds from ‘msg. sender ‘\n_burn ( msg.sender , actualRedeemedAmount ) ;\n\n// transfer ‘actualRedeemedAmount ‘ stablecoins to ‘msg . sender ‘\ns t a b l e c o i n . s a f e T r a n s f e r ( msg.sender , actualRedeemedAmount ) ;\n\nemit RedeemStablecoin ( msg.sender , actualRedeemedAmount ) ;\n}",
+            "link": null,
+            "description": "The 88mphprotocol is a ﬁxed-rate yield-generation protocol which pools the deposits together. It\nputs the deposited DAI into a single pool, from which users can withdraw a deposit once its deposit\nperiod is over.\nThe Zero Coupon Bonds is a feature allowing our users to wrap their 88mph NFTsin an ERC-20\ntoken. By doing so, the users will be able to fractionalize their ﬁxed-rate deposits and ﬂoating-rate\nbonds, and trade them on exchanges like Uniswap. They are also able to create and sell zero-coupon\nbonds with custom maturation dates for any asset 88mph supports.\nThe redeemFractionalDepositShares() function redeems the fractionalDeposit for stable coins.\nThe redeemStablecoin() function burns the zero-coupon bonds and send back the stable coins.\n11/14 PeckShield Audit Report #: 2021-041Public\nListing 3.1: ZeroCouponBond.sol\nHowever, someone must call the redeemFractionalDepositShares() function to redeem all the\nfractionalDeposit before redeeming stable coins. This will cost extra gas. So users can wait until\nothers call the redeemFractionalDepositShares() function. Then they can redeem stable coins to save\nsome gas.",
+            "severity": "Informational",
+            "tag": "Business Logic [2]",
+            "recommendation": "Recommendation Add a function that ﬁrst calls redeemFractionalDepositShares() and then\ncalls redeemStablecoin() .",
+            "status": "Status This issue has been conﬁrmed by the team. However, Zero Coupon Bonds minters will"
+        }
+    ]
+}

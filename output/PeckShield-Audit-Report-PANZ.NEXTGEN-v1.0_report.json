@@ -1,0 +1,37 @@
+{
+    "audit_report_name": "",
+    "project_vuln_github": "",
+    "project_fixed_github": "",
+    "findings": [
+        {
+            "title": "Incorrect Fee Withdraw Logic in",
+            "code": "/**\n* @dev claim platform fee\n*/\nfunction withdrawFee () external onlyOwner nonReentrant {\nif ( feeBalance == 0) revert InsufficientBalance ();\n\nfeeBalance = 0;\n( bool success ,) = payable (msg . sender ). call { value : feeBalance }(\"\");\nif (! success ) revert PaymentFailed ();\n}",
+            "link": null,
+            "description": "The PanzLending contract provides an external withdrawFee() function for the privileged ownerac-\ncount to claim the platform fee from the contract. While reviewing its logic, we notice the current\nimplementation is not correct.\nTo elaborate, we show below the related code snippet. It comes to our attention that the\nfeeBalance is reset to 0before the fee is sent to the msg.sender (line 76). Thus the fee claimed by\nthe msg.sender is always 0(line 77).\nListing 3.1: PanzLending::withdrawFee()",
+            "severity": "Medium",
+            "tag": "Business Logic [4]",
+            "recommendation": "Recommendation Define a temporary variable to store the feeBalance before it is set to 0. An\nexample revision is shown as follows:\n12/17 PeckShield Audit Report #: 2023-040Public\n70 /**\n71 * @dev claim platform fee\n72 */\n73 function withdrawFee () external onlyOwner nonReentrant {\n74 uint256 fee = feeBalance ;\n75 if ( fee == 0) revert InsufficientBalance ();\n76\n77 feeBalance = 0;\n78 ( bool success ,) = payable (msg . sender ). call { value : fee }(\"\");\n79 if (! success ) revert PaymentFailed ();\n80 }\nListing 3.2: PanzLending::withdrawFee()",
+            "status": "Status This issue has been fixed."
+        },
+        {
+            "title": "Incorrect Sanity Checks in PanzLending::editOffer()",
+            "code": "/**\n* @dev edit my offer\n*/\nfunction editOffer ( uint32 _offerId , uint32 _amount, uint8_count) external payable\ni f(_amount == 0 _count == 0 && _count > MAX_OFFER_COUNT) revert InvalidParams ()\n// check offer status\nOfferData storage offerData = offers [ _offerId ];\ni f( offerData . count == 0) revert NoOfferFound() ;\ni f( offerData .owner != msg.sender)revert PermissionDenied () ;\ni f( offerData . count == _count && offerData .amount == _amount) revert\n\nuint8remainNum = offerData . remain ;\ni f(_count > offerData . count) {\n// add liquidity to pool\nofferData . remain += _count −offerData . count ;\n}e l s e i f (_count < offerData . count) {\n// you cannot cut the liquidity to lower than borrowed number\ni f( offerData . count −remainNum > _count) revert InvalidParams () ;\nofferData . remain −= offerData . count −_count;\n}\n\n// calculate amount\nuint256 newAmount = uint256 (_amount) ∗PRICE_UNIT ∗(remainNum + _count −\nuint256 remainAmount = uint256 ( offerData .amount) ∗PRICE_UNIT ∗remainNum;\ni f(newAmount > remainAmount) { // deposit\nuint256 totalAmount = newAmount −remainAmount;\ni f(msg.value!= totalAmount) revert InsufficientBalance () ;\n}e l s e i f (newAmount < remainAmount) { // withdraw\nuint256 totalAmount = remainAmount −newAmount;\n(boolsuccess ,) = payable (msg.sender) .c a l l{value: totalAmount}( \"\") ;\ni f(! success ) revert PaymentFailed () ;\n}\n\nofferData .amount = _amount;\nofferData . count = _count;\n\nemitonOfferEdit (_offerId , msg.sender) ;\n}",
+            "link": null,
+            "description": "The editOffer() function of the PanzLending contract allows a user to edit an existing offer which\nwas added by this user before. While reviewing its logic, we notice the current implementation fails\nto validate the given argument of _count.\nTo elaborate, we show below the code snippet of the editOffer() function. Since the sanity check\nfor the input argument of _countrequires _count == 0 && _count > MAX_OFFER_COUNT , which is always\nfalse (line 122). Thus the current check for _countis invalid.\nnonReentrant {\n;\nInvalidParams () ;\n13/17 PeckShield Audit Report #: 2023-040Public\nofferData . count) ;\nListing 3.3: PanzLending::editOffer()",
+            "severity": "Low",
+            "tag": "Business Logic [4]",
+            "recommendation": "Recommendation Add valid sanity checks for the above mentioned function.",
+            "status": "Status This issue has been fixed."
+        },
+        {
+            "title": "Trust Issue of Admin Keys",
+            "code": "/**\n* @dev set configurations\n*/\nfunction setConfig ( address _signer , uint16 _feeRate , uint16 _timeout ) external\nconfig . nonceTimeout = _timeout ;\nconfig . feeRate = _feeRate ;\nconfig . signer = _signer ;\n}\n\n/**\n* @dev claim platform fee\n*/\nfunction withdrawFee () external onlyOwner nonReentrant {\nif ( feeBalance == 0) revert InsufficientBalance ();\n\nfeeBalance = 0;\n( bool success ,) = payable (msg . sender ). call { value : feeBalance }(\"\");\nif (! success ) revert PaymentFailed ();\n}\n\nfunction grantRole ( bytes32 role , address account ) public virtual override onlyOwner\n_grantRole (role , account );\n}",
+            "link": null,
+            "description": "In the PANZ.NEXTGEN protocol, there are two privileged accounts, i.e., owner, and DEFAULT_ADMIN_ROLE .\nThese accounts play a critical role in governing and regulating the system-wide operations (e.g., set\n14/17 PeckShield Audit Report #: 2023-040Public\nkey parameters for the PANZ.NEXTGEN protocol, claim platform fee from the PanzLending contract, grant\nMANAGER_ROLE for the PanzLending contract, etc.). Our analysis shows that these privileged accounts\nneed to be scrutinized. In the following, we use the PanzLending contract as an example and show\nthe representative functions potentially affected by the privileges of the owneraccount.\nonlyOwner {\n{\nListing 3.4: Example Privileged Operations in PanzLending\nWe understand the need of the privileged functions for contract maintenance, but at the same\ntime the extra power to the owner may also be a counter-party risk to the protocol users. It is\nworrisome if the privileged owneraccount is a plain EOA account. Note that a multi-sig account\ncould greatly alleviate this concern, though it is still far from perfect. Specifically, a better approach\nis to eliminate the administration key concern by transferring the role to a community-governed DAO.",
+            "severity": "Medium",
+            "tag": "Security Features [3]",
+            "recommendation": "Recommendation Promptly transfer the privileged account to the intended DAO-like governance\ncontract. All changes to privileged operations may need to be mediated with necessary timelocks.\nEventually, activate the normal on-chain community-based governance life-cycle and ensure the in-\ntended trustless nature and high-quality distributed governance.",
+            "status": "Status This issue has been confirmed."
+        }
+    ]
+}

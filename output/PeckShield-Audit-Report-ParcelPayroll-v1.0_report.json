@@ -1,0 +1,37 @@
+{
+    "audit_report_name": "",
+    "project_vuln_github": "https://github.com/ParcelHQ/parcel-payroll.git/commit/3fa78df",
+    "project_fixed_github": "https://github.com/ParcelHQ/parcel-payroll.git/commit/54dbcc9",
+    "findings": [
+        {
+            "title": "Revisited Logic in PayrollManager::executePayroll()",
+            "code": "// Check if the contract has any tokens left\nfor (uint256 i = 0; i < paymentTokens.length; i++) {\nif (paymentTokens[i] == address(0)) {\n// Revert if the contract has any ether left\nrequire(address(this).balance == initialBalances[i], \"CS018\");\n} else if (\nIERC20(paymentTokens[i]).balanceOf(address(this)) >\ninitialBalances[i]\n) {\n// Revert if the contract has any tokens left\nrevert(\"CS018\");\n}\n}",
+            "link": null,
+            "description": "As a payroll protocol, Parcel Payroll is designed to utilize funds stored in Gnosis Safe multisig with\nthe spending limit module enabled for secure and ﬂexible management of funds. While examining\nthe built-in logic in handling the leftover native coins, we notice the current implementation needs\nto be improved.\nIn the following, we show below the speciﬁc routine, i.e., executePayroll() . As the name indi-\ncates, this routine is used to execute a speciﬁc payroll. By design, this contract will revert if there\nis any tokens left after the payroll execution. However, it comes to our attention that when vali-\ndating whether there is any ether left, the current implementation enforces the following statement,\ni.e., require(address(this).balance == initialBalances[i]) (line 235), which needs to be revised as\nrequire(address(this).balance > initialBalances[i]) .\n11/16 PeckShield Audit Report #: 2023-039Public\nListing 3.1: PayrollManager::executePayroll()",
+            "severity": "Medium",
+            "tag": "Business Logic [4]",
+            "recommendation": "Recommendation Revise the above executePayroll() routine to properly check whether there\nis any asset left.",
+            "status": "Status This issue has been resolved as the initial balance check is removed."
+        },
+        {
+            "title": "Revisited Payout Nonce Retrieval/Update in",
+            "code": "function packPayoutNonce(\naddress safeAddress,\nuint256 payoutNonce\n) internal {\n// Packed payout nonces are stored in an array of uint256\n// Each uint256 represents 256 payout nonces\n\n// Each payout nonce is packed into a uint256, so the index of the uint256 in\nuint256 slot = payoutNonce / 256;\n\n// The bit index of the uint256 is the payout nonce % 256 (0-255)\nuint256 bitIndex = payoutNonce % 256;\n\n// If the slot is greater than the length of the array, we need to add more\nif (orgs[safeAddress].packedPayoutNonces.length <= slot) {\n// Add the required number of slots\n\nwhile (orgs[safeAddress].packedPayoutNonces.length <= slot) {\norgs[safeAddress].packedPayoutNonces.push(0);\n}\n}\n\n// Set the bit to 1\n// This means that the payout nonce has been used\norgs[safeAddress].packedPayoutNonces[slot] = 1 « bitIndex;",
+            "link": null,
+            "description": "The audited protocol has a core PayrollManager contract, which makes use of a packedPayoutNonces\narray of uint256so that each uint256represents 256payout nonces. While examining the related\nlogic, we notice the payout nonce retrieval and update logic can be improved.\nIn current implementation, if we examine the related routine – PayrollManager::packPayoutNonce\n(), when the given slot is greater than the array length (lines 38-44), the ﬁrst if-statement (line 38)\nis redundant as it is re-checked again in the next internal while-loop (lines 41-43).\nthe array is the payout nonce / 256\nslots\n12/16 PeckShield Audit Report #: 2023-039Public\nListing 3.2: PayrollManager::packPayoutNonce()\nA similar issue is also present in the getPayoutNonce() counterpart.",
+            "severity": "Low",
+            "tag": "Coding Practices [3]",
+            "recommendation": "Recommendation Improve the current implementation in retrieving and updating the payout\nnonce in the above two routines.",
+            "status": "Status This issue has been resolved as suggested."
+        },
+        {
+            "title": "Improved Validation on User Input in",
+            "code": "function executePayroll(\naddress safeAddress,\naddress[] memory to,\naddress[] memory tokenAddress,\nuint128[] memory amount,\nuint64[] memory payoutNonce,\nbytes32[][][] memory proof,\nbytes32[] memory roots,\nbytes[] memory signatures,\naddress[] memory paymentTokens,\nuint96[] memory payoutAmounts\n) external nonReentrant whenNotPaused {\n// check if safe is onboarded\nrequire(orgs[safeAddress].approverCount != 0, \"CS009\");\n// Validate the Input Data\nrequire(to.length == tokenAddress.length, \"CS004\");\nrequire(to.length == amount.length, \"CS004\");\nrequire(to.length == payoutNonce.length, \"CS004\");\nrequire(roots.length == signatures.length, \"CS004\");\nrequire(paymentTokens.length == payoutAmounts.length, \"CS004\");\n...\n}",
+            "link": null,
+            "description": "The core PayrollManager contract is the main entry point with users and there is a need to properly\nvalidate the user input. Speciﬁcally, the executePayroll() routine can be improved to apply more\nrigorous input veriﬁcation.\nTo elaborate, we show below the related implementation. This routine takes a number of argu-\nments and it applies a number of same-length checks on the given array-related arguments, including\nto,tokenAddress ,amount, and payoutNonce , as well as paymentTokens and payoutAmounts . It comes to\nour attention that the same-length check can also be applied on the given proof, which is currently\nmissing.\n13/16 PeckShield Audit Report #: 2023-039Public\nListing 3.3: PayrollManager::executePayroll()",
+            "severity": "Low",
+            "tag": "Coding Practices [3]",
+            "recommendation": "Recommendation Strengthentheabove executePayroll() routinetoensureallinputarguments\nare properly validated",
+            "status": "Status This issue has been conﬁrmed."
+        }
+    ]
+}

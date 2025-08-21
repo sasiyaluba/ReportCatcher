@@ -1,0 +1,27 @@
+{
+    "audit_report_name": "",
+    "project_vuln_github": "https://github.com/tranchess/contract-core.git/commit/f557f5a",
+    "project_fixed_github": "https://github.com/tranchess/contract-core.git/commit/80c97f4",
+    "findings": [
+        {
+            "title": "Meaningful Events For Important States Change",
+            "code": "function updateFundCap ( uint256 newCap ) external onlyOwner {\nfundCap = newCap ;\n}\n\nfunction updateRedemptionFeeRate ( uint256 newRedemptionFeeRate ) external onlyOwner {\nrequire ( newRedemptionFeeRate <= MAX_REDEMPTION_FEE_RATE , \" Exceed max redemption\nredemptionFeeRate = newRedemptionFeeRate ;\n}\n\nfunction updateSplitFeeRate ( uint256 newSplitFeeRate ) external onlyOwner {\nrequire ( newSplitFeeRate <= MAX_SPLIT_FEE_RATE , \" Exceed max split fee rate \");\nsplitFeeRate = newSplitFeeRate ;\n}",
+            "link": null,
+            "description": "InEthereum, the eventis an indispensable part of a contract and is mainly used to record a variety\nof runtime dynamics. In particular, when an eventis emitted, it stores the arguments passed in\ntransaction logs and these logs are made accessible to external analytics and reporting tools. Events\ncan be emitted in a number of scenarios. One particular case is when system-wide parameters or\nsettings are being changed. Another case is when tokens are being minted, transferred, or burned.\nIn the following, we use the PrimaryMarketV2 contract as an example. This contract is designed\nto create new markets for Tranchess . While examining the events that reﬂect the PrimaryMarketV2\ndynamics, we notice there is a lack of emitting important events that reﬂect important state changes.\nSpeciﬁcally, when various fee parameters are being updated, there are no respective events being\nemitted to reﬂect the dynamics.\nfee rate \");\n12/16 PeckShield Audit Report #: 2021-425Public\nListing 3.1: PrimaryMarketV2::_mint()/_burn()",
+            "severity": "Low",
+            "tag": "Coding Practices [4]",
+            "recommendation": "Recommendation Properly emit the respective events with accurate information to timely\nreﬂect state changes. This is very helpful for external analytics and reporting tools.",
+            "status": "Status The issue has been ﬁxed by the following commit: 80c97f4."
+        },
+        {
+            "title": "Trust Issue of Admin Keys",
+            "code": "function updateFundCap ( uint256 newCap ) external onlyOwner {\nfundCap = newCap ;\n}\n\nfunction updateRedemptionFeeRate ( uint256 newRedemptionFeeRate ) external onlyOwner {\nrequire ( newRedemptionFeeRate <= MAX_REDEMPTION_FEE_RATE , \" Exceed max redemption\nredemptionFeeRate = newRedemptionFeeRate ;\n}\n\nfunction updateSplitFeeRate ( uint256 newSplitFeeRate ) external onlyOwner {\nrequire ( newSplitFeeRate <= MAX_SPLIT_FEE_RATE , \" Exceed max split fee rate \");\nsplitFeeRate = newSplitFeeRate ;\n}\n\nfunction updateMergeFeeRate ( uint256 newMergeFeeRate ) external onlyOwner {\nrequire ( newMergeFeeRate <= MAX_MERGE_FEE_RATE , \" Exceed max merge fee rate \");\nmergeFeeRate = newMergeFeeRate ;\n}\n\nfunction updateMinCreationUnderlying ( uint256 newMinCreationUnderlying ) external\nminCreationUnderlying = newMinCreationUnderlying ;\n}",
+            "link": null,
+            "description": "In the Tranchess protocol, there is a privileged owneraccount that plays a critical role in governing and\nregulating the protocol-wide operations (e.g., conﬁguring various system parameters). It also has the\nprivilege to control or govern the ﬂow of assets managed by this protocol. Our analysis shows that\nthe privileged account needs to be scrutinized. In the following, we examine the privileged account\nand their related privileged accesses in current contracts.\nfee rate \");\n13/16 PeckShield Audit Report #: 2021-425Public\nonlyOwner {\nListing 3.2: Example Settersin the PrimaryMarketV2 Contract\nIn addition, we notice the owneraccount that is able to adjust various protocol-wide risk parame-\nters. Apparently, if the privileged owneraccount is a plain EOA account, this may be worrisome and\npose counter-party risk to the protocol users. Note that a multi-sig account could greatly alleviate\nthis concern, though it is still far from perfect. Speciﬁcally, a better approach is to eliminate the\nadministration key concern by transferring the role to a community-governed DAO. In the meantime,\na timelock-based mechanism can also be considered as mitigation.\nMoreover, it should be noted that if current contracts need to be deployed behind a proxy, there\nis a need to properly manage the proxy-admin privileges as they fall in this trust issue as well.",
+            "severity": "Medium",
+            "tag": "Security Features [3]",
+            "recommendation": "Recommendation Promptly transfer the privileged account to the intended DAO-like governance\ncontract. All changed to privileged operations may need to be mediated with necessary timelocks.\nEventually, activate the normal on-chain community-based governance life-cycle and ensure the in-\ntended trustless nature and high-quality distributed governance.",
+            "status": "Status This issue has been conﬁrmed and partially mitigated. Especially, for all admin-level"
+        }
+    ]
+}

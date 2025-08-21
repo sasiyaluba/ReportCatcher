@@ -1,0 +1,27 @@
+{
+    "audit_report_name": "",
+    "project_vuln_github": "",
+    "project_fixed_github": "",
+    "findings": [
+        {
+            "title": "Accommodation Of Non-ERC20-Compliant Tokens",
+            "code": "function transfer ( address _to , uint _value ) returns ( bool ) {\n// Default assumes totalSupply can ’t be over max (2^256 - 1).\nif ( balances [ msg. sender ] >= _value && balances [ _to ] + _value >= balances [ _to ]) {\nbalances [msg . sender ] -= _value ;\nbalances [_to ] += _value ;\nTransfer (msg .sender , _to , _value );\nreturn true ;\n} else { return false ; }\n}\nfunction transferFrom ( address _from , address _to , uint _value ) returns ( bool ) {\nif ( balances [ _from ] >= _value && allowed [ _from ][ msg . sender ] >= _value &&\nbalances [_to ] += _value ;\nbalances [ _from ] -= _value ;\nallowed [ _from ][ msg . sender ] -= _value ;\nTransfer (_from , _to , _value );\nreturn true ;\n} else { return false ; }\n}\nfunction withdraw (\naddress erc20 ,\naddress recipient ,\nuint256 amount\n) external onlyOwner {\nrequire ( erc20 != address (0) && recipient != address (0) , \" ZERO ADDRESS \");\nIERC20 ( erc20 ). transfer ( recipient , amount );\n}",
+            "link": null,
+            "description": "ThoughthereisastandardizedERC-20speciﬁcation, manytokencontractsmaynotstrictlyfollowthe\nspeciﬁcation or have additional functionalities beyond the speciﬁcation. In this section, we examine\nthe transfer() routine and possible idiosyncrasies from current widely-used token contracts.\nIn particular, we use the popular token, i.e., ZRX, as our example. We show the related code\nsnippet below. On its entry of transfer() , there is a check, i.e., if (balances[msg.sender] >= _value\n&& balances[_to] + _value >= balances[_to]) . If the check fails, it returns false. However, the\ntransaction still proceeds successfully without being reverted. This is not compliant with the ERC20\nstandard and may cause issues if not handled properly. Speciﬁcally, the ERC20 standard speciﬁes the\nfollowing: “Transfers _value amount of tokens to address _to, and MUST ﬁre the Transfer event.\nThe function SHOULD throw if the message caller’s account balance does not have enough tokens\nto spend.”\n12/16 PeckShield Audit Report #: 2023-153Public\nbalances [_to ] + _value >= balances [_to ]) {\nListing 3.1: ZRX.sol\nBecause of that, a normal call to transfer() is suggested to use the safe version, i.e., safeTransfer\n(), In essence, it is a wrapper around ERC20 operations that may either throw on failure or return\nfalse without reverts. Moreover, the safe version also supports tokens that return no value (and\ninstead revert or throw on failure). Note that non-reverting calls are assumed to be successful.\nIn the following, we show the FolioFactory::withdraw() routine. The unsafe version of IERC20(\nerc20).transfer(recipient, amount); (line 124) may return false on failure while not revert. We may\nintend to replace the transferFrom() with safeTransferFrom() .\nListing 3.2: FolioFactory::withdraw()",
+            "severity": "Low",
+            "tag": "Coding Practices [4]",
+            "recommendation": "Recommendation Accommodate the above-mentioned idiosyncrasy with safe-version imple-\nmentation of ERC20-related transfer() .",
+            "status": "Status The issue has been ﬁxed by this commit: 54b9e33."
+        },
+        {
+            "title": "Trust Issue of Admin Keys",
+            "code": "function approveModule ( address _module ) external onlyOwner {\n_approvedModules [ _module ] = true ;\n}\n...\nfunction withdraw (\naddress erc20 ,\naddress recipient ,\nuint256 amount\n) external onlyOwner {\nrequire ( erc20 != address (0) && recipient != address (0) , \" ZERO ADDRESS \");\nIERC20 ( erc20 ). transfer ( recipient , amount );\n}",
+            "link": null,
+            "description": "In the FolioFactory smart contract, there is a privileged owneraccount that plays a critical role in\ngoverningandregulatingtheprotocol-wideoperations(e.g., approveamoduleforuseintheportfolio,\nwithdraw ERC20 tokens). In the following, we show the representative functions potentially aﬀected\nby the privilege of the owneraccount.\nListing 3.3: Example Privileged Operations in FolioFactory\nWe emphasize that the privilege assignment may be necessary and consistent with the protocol\ndesign. However, it is worrisome if the owneris not governed by a DAO-like structure. Note that a\ncompromised account would allow the attacker to modify a number of sensitive system parameters,\nwhich directly undermines the assumption of the protocol design.",
+            "severity": "Medium",
+            "tag": "Security Features [3]",
+            "recommendation": "Recommendation Promptly transfer the privileged account to the intended DAO-like governance\ncontract. All changed to privileged operations may need to be mediated with necessary timelocks.\nEventually, activate the normal on-chain community-based governance life-cycle and ensure the in-\ntended trustless nature and high-quality distributed governance.",
+            "status": "Status The issue has been conﬁrmed by the team."
+        }
+    ]
+}

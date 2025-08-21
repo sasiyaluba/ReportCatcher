@@ -1,0 +1,37 @@
+{
+    "audit_report_name": "",
+    "project_vuln_github": "https://github.com/Friend3-Group/Friend3-Smart-Contract-V2.git/commit/d744511",
+    "project_fixed_github": "https://github.com/Friend3-Group/Friend3-Smart-Contract-V2.git/commit/1a51d7a",
+    "findings": [
+        {
+            "title": "Strengthened Group Index Validation in Friend3V2",
+            "code": "function fetchGroup ( uint256 groupIndex ) public view override returns ( Group memory )\nrequire ( isValidIndex ( groupIndex ), \" INVALID_INDEX \");\nreturn _groups [ groupIndex ];\n}\n\nfunction isValidIndex ( uint256 groupIndex ) public view override returns ( bool ) {\nreturn groupIndex <= _globalGroupIndex ;\n}",
+            "link": null,
+            "description": "The Friend3protocol allows for customized creation of a new group and each group has its own\ngroup index . The group index starts from 1and will be increased by 1for each group creation.\nWhile examining the logic to examine the validity of a given group index, we notice the current\nimplementation can be improved.\nTo elaborate, we show below the related isValidIndex function. It has a rather straightforward\nlogic in validating a given group index. However, it only validates the given index is no larger than\nthe global one _globalGroupIndex . It does not validate it needs to be a non-zero number.\n{\nListing 3.1: Friend3V2::isValidIndex()",
+            "severity": "Low",
+            "tag": "Business Logic [6]",
+            "recommendation": "Recommendation Improvetheabove isValidIndex() byadditionallycheckthegiven groupIndex\nis a non-zero number.",
+            "status": "Status The issue has been ﬁxed by this commit: 216bcda."
+        },
+        {
+            "title": "Improved Parameter Validation Upon Their Changes",
+            "code": "function s e t P r o t o c o l F e e P e r c e n t ( uint256 f e e P e r c e n t ) public onlyOwner {\n_ s e t P r o t o c o l F e e P e r c e n t ( f e e P e r c e n t ) ;\n}\n\nfunction _ s e t P r o t o c o l F e e P e r c e n t ( uint256 f e e P e r c e n t ) private {\np r o t o c o l F e e P e r c e n t = f e e P e r c e n t ;\nemit S e t P r o t o c o l F e e P e r c e n t ( f e e P e r c e n t ) ;\n}\n\nfunction s e t S u b j e c t F e e P e r c e n t ( uint256 f e e P e r c e n t ) public onlyOwner {\n_setSubjectFeePercent ( f e e P e r c e n t ) ;\n}\n\nfunction _setSubjectFeePercent ( uint256 f e e P e r c e n t ) private {\ns u b j e c t F e e P e r c e n t = f e e P e r c e n t ;\nemit S e t S u b j e c t F e e P e r c e n t ( f e e P e r c e n t ) ;\n}",
+            "link": null,
+            "description": "DeFi protocols typically have a number of system-wide parameters that can be dynamically conﬁg-\nured on demand. The Friend3protocol is no exception. Speciﬁcally, if we examine the Friend3V2\ncontract, it has deﬁned a number of protocol-wide risk parameters, such as protocolFeePercent and\nsubjectFeePercent . In the following, we show the corresponding routines that allow for their changes.\nListing 3.2: Friend3V2::setProtocolFeePercent() and Friend3V2::setSubjectFeePercent()\nThese parameters deﬁne various aspects of the protocol operation and maintenance and need\nto exercise extra care when conﬁguring or updating them. Our analysis shows the update logic on\nthese parameters can be improved by applying more rigorous sanity checks. Based on the current\nimplementation, certain corner cases may lead to an undesirable consequence. For example, an\nunlikely mis-conﬁguration of protocolFeePercent may charge unreasonably high fee in the ticket\npayment, hence incurring cost to users or hurting the adoption of the protocol.",
+            "severity": "Low",
+            "tag": "Coding Practices [5]",
+            "recommendation": "Recommendation Validate any changes regarding these system-wide parameters to ensure\nthey fall in an appropriate range.",
+            "status": "Status The issue has been ﬁxed by this commit: 216bcda."
+        },
+        {
+            "title": "Trust Issue of Admin Keys",
+            "code": "function initialize (\naddress protocolFeeDestination_ ,\nuint256 protocolFeePercent_ ,\nuint256 subjectFeePercent_\n) public onlyOwner {\n_setFeeDestination ( protocolFeeDestination_ );\n_setProtocolFeePercent ( protocolFeePercent_ );\n_setSubjectFeePercent ( subjectFeePercent_ );\n}\n\nfunction setFeeDestination ( address feeDestination ) public onlyOwner {\n_setFeeDestination ( feeDestination );\n}\n\nfunction setProtocolFeePercent ( uint256 feePercent ) public onlyOwner {\n_setProtocolFeePercent ( feePercent );\n}",
+            "link": null,
+            "description": "InFriend3, there is a privileged administrative account, i.e., owner. The administrative account plays\na critical role in governing and regulating the protocol-wide operations. Our analysis shows that\nthis privileged account needs to be scrutinized. In the following, we use the Friend3V2 contract\nas an example and show the representative functions potentially aﬀected by the privileges of the\nadministrative account.\nListing 3.3: Example Privileged Operations in Friend3V2\nWe understand the need of the privileged functions for contract maintenance, but at the same\ntime the extra power to the administrative account may also be a counter-party risk to the protocol\nusers. It would be worrisome if the privileged administrative account is a plain EOA account. Note\nthat a multi-sig account could greatly alleviate this concern, though it is still far from perfect.\nSpeciﬁcally, a better approach is to eliminate the administration key concern by transferring the role\nto a community-governed DAO.",
+            "severity": "Medium",
+            "tag": "Security Features [4]",
+            "recommendation": "Recommendation Promptly transfer the privileged account to the intended DAO-like governance\ncontract. All changes to privileged operations may need to be mediated with necessary timelocks.\n13/16 PeckShield Audit Report #: 2023-205Public\nEventually, activate the normal on-chain community-based governance life-cycle and ensure the in-\ntended trustless nature and high-quality distributed governance.",
+            "status": "Status This issue has been mitigated as the team conﬁrms that all the privileged roles will be"
+        }
+    ]
+}

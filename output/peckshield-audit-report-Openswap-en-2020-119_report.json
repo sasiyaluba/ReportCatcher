@@ -1,0 +1,37 @@
+{
+    "audit_report_name": "",
+    "project_vuln_github": "",
+    "project_fixed_github": "",
+    "findings": [
+        {
+            "title": "Improved Sanity Checks of MsgAddLiquidity()",
+            "code": "func ( msg MsgAddLiquidity ) V a l i d a t e B a s i c ( ) sdk . E r r o r {\ni f! msg . From . I s V a l i d A d d r ( ) {\nr e t u r n sdk . E r r I n v a l i d A d d r ( fmt . S p r i n t f ( \" from address : %s is invalid \" , msg . From . S t r i n g\n}\ni f! msg . TokenA . I s V a l i d ( ) ! msg . TokenB . I s V a l i d ( ) {\nr e t u r n sdk . E r r I n v a l i d S y m b o l ( \" invalid token symbol \" )\n}\ni fmsg . TokenA == msg . TokenB {\nr e t u r n sdk . E r r I n v a l i d S y m b o l ( \" token a and token b cannot be equal \" )\n}\ni f! msg . MaxTokenAAmount . I s P o s i t i v e ( ) ! msg . MaxTokenAAmount . I s P o s i t i v e ( ) {\nr e t u r n sdk . ErrInvalidAmount ( \" token amount should be positive \" )\n}\nr e t u r n n i l\n}",
+            "link": null,
+            "description": "The HBTC OpenSwap module is inspired by Uniswapand implements an AMM-based token-swapping\nsubsystem as a basic DeFi infrastructure-level service on HBTC Chain. In particular, it deﬁnes the\neleven fundamental message types and implements the essential logic for their handling. Among\nthem, MsgAddLiquidity and MsgRemoveLiquidity message types allow liquidity providers to contribute\nor de-contribute their liquidity.\nIn the following, We show below the message type MsgAddLiquidity ’s validity check routine:\nValidateBasic() . Apparently, there should be a check on MaxTokenAAmount and MaxTokenBAmount . But\nit only ensures that the MaxTokenAAmount is positive (line 280).\n( ) ) )\n11/15 PeckShield Audit Report #: 2020-119Public\nListing 3.1: openswap/types/msg. go",
+            "severity": "Informational",
+            "tag": "Coding Practices [3]",
+            "recommendation": "Recommendation Ensure the associated ValidateBasic() as shown in the following example:\n270 func ( msg MsgAddLiquidity ) V a l i d a t e B a s i c ( ) sdk . E r r o r {\n271 i f! msg . From . I s V a l i d A d d r ( ) {\n272 r e t u r n sdk . E r r I n v a l i d A d d r ( fmt . S p r i n t f ( \" from address : %s is invalid \" , msg . From . S t r i n g\n( ) ) )\n273 }\n274 i f! msg . TokenA . I s V a l i d ( ) ! msg . TokenB . I s V a l i d ( ) {\n275 r e t u r n sdk . E r r I n v a l i d S y m b o l ( \" invalid token symbol \" )\n276 }\n277 i fmsg . TokenA == msg . TokenB {\n278 r e t u r n sdk . E r r I n v a l i d S y m b o l ( \" token a and token b cannot be equal \" )\n279 }\n280 i f! msg . MaxTokenAAmount . I s P o s i t i v e ( ) ! msg . MaxTokenBAmount . I s P o s i t i v e ( ) {\n281 r e t u r n sdk . ErrInvalidAmount ( \" token amount should be positive \" )\n282 }\n283 r e t u r n n i l\n284 }\nListing 3.2: openswap/types/msg. go",
+            "status": "Status The issue has been conﬁrmed."
+        },
+        {
+            "title": "Possible Front-Running For Reduced Return",
+            "code": "",
+            "link": null,
+            "description": "IntheOpenSwapcontract, wenoticethattheswapoperationrespectsthe minAmountOut thresholdthat\nspeciﬁes the expected minimal token amount out of this trade of selling AmountIn. We’d like to point\nout that such trading provides a certain protection against price slippage but may not be suﬃcient\nagainst sophisticated front-running attacks that could just meet the minAmountOut requirement while\nstill lead to a smaller return for trading users.\nWe emphasize that this is a common issue plaguing current AMM-based DEX solutions. Speciﬁ-\ncally, a large trade may be sandwiched by a preceding sell to reduce the market price and a tailgating\nbuy-back of the same amount plus the trade amount. Such sandwiching behavior unfortunately\n12/15 PeckShield Audit Report #: 2020-119Public\ncauses a loss and brings a smaller return to the trading user because the swap rate is lowered by the\npreceding sell. As a mitigation, we may consider specifying the restriction on possible slippage caused\nby the trade or implementing a TWAPortime-weighted average price reference (similar in Perpetual\nProtocol). Nevertheless, we need to acknowledge that this is largely inherent to current blockchain\ninfrastructure and there is still a need to continue the search eﬀorts for an eﬀective defense.",
+            "severity": "Medium",
+            "tag": "Business Logic [4]",
+            "recommendation": "Recommendation Develop eﬀective mitigation to the above front-running attack to better\nprotect the interests of trading users.",
+            "status": "Status This issue has been conﬁrmed. For the sake of mainnet stablility, the team decided to"
+        },
+        {
+            "title": "Lack of Accepting Liquidity Donation in Current Pools",
+            "code": "",
+            "link": null,
+            "description": "All trading pairs in HBTC OpenSwap can be created in a distributed, trustless manner. As mentioned\nin Section 3.1, HBTC OpenSwap provides a dedicated message type MsgCreateTradingPair to allow\nfor dynamic creation of trading pairs and this is consistent with the original Uniswapdesign.\nWhile reviewing the logic behind liquidity additions and removals, we notice that the current\nexecution path does not support liquidity donation. While there is no issue regarding current im-\nplementation, it is indeed a design choice that needs to make regarding whether liquidity donation\nshould be accepted or not.\nOur suggestion is that liquidity donation is helpful to increase pool valuation, reduce trading\nslippage, and provide a better user experience. With that, we’d recommend to accept liquidity\ndonations.",
+            "severity": "Low",
+            "tag": "Business Logic [4]",
+            "recommendation": "Recommendation Suggest to accept donated liquidity.",
+            "status": "Status This issue has been conﬁrmed. For the sake of mainnet stablility, the team decided to"
+        }
+    ]
+}

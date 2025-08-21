@@ -1,0 +1,37 @@
+{
+    "audit_report_name": "",
+    "project_vuln_github": "https://github.com/LooksRare/contracts-raﬄe.git/commit/a3be27d",
+    "project_fixed_github": "https://github.com/LooksRare/contracts-raﬄe.git/commit/84aee10",
+    "findings": [
+        {
+            "title": "Revisited RandomnessRequest Layout Without Randomness",
+            "code": "function fulfillRandomWords ( uint256 _requestId , uint256 [] memory _randomWords )\nif ( randomnessRequests [ _requestId ]. exists ) {\nuint256 raffleId = randomnessRequests [ _requestId ]. raffleId ;\nRaffle storage raffle = raffles [ raffleId ];\n\nif ( raffle . status == RaffleStatus . Drawing ) {\n_setRaffleStatus ( raffle , raffleId , RaffleStatus . RandomnessFulfilled );\n// We ignore the most significant byte to pack the random word with ‘\nrandomnessRequests [ _requestId ]. randomWord = uint248 ( _randomWords [0]) ;\n}\n}\n}",
+            "link": null,
+            "description": "Each rafflehas a cutoﬀ time and users need to participate before the cutoﬀ time. After that,\nif suﬃcient entries are entered, the rafflewill transition into the Drawingstate and then rely on\nexternal randomness provided by Chainlink VRF for winner selection. In the process of analyzing the\ncommunication with external Chainlink VRF , we notice the current implementation can be improved\nfor better randomness.\nIn the following, we show the implementation of the related fulfillRandomWords() routine. As the\nname indicates, this routine receives the random words returned by Chainlink VRF . We notice that\nthe current logic only takes the ﬁrst returned random word and explicitly ignores its most signiﬁcant\nbyte (since it packs the random word with a boolean state exists) to fulﬁll the prior random request\nRandomnessRequest . Note this RandomnessRequest structure has three member ﬁelds: bool exists ,\nuint248 randomWord , and uint256 raffleId .\ninternal override {\n11/16 PeckShield Audit Report #: 2023-157Public\nexists ‘\nListing 3.1: RaffleV2::fulfillRandomWords()\nApparently, the current design packs the ﬁrst two ﬁelds into one single word. However, the\nthird member ﬁeld raffleId has the uint256type but its maximum value can only be 2^80 - 1,\nwhich suggests to re-organize the above RandomnessRequest structure as follows: bool exists ,uint80\nraffleId, and uint256 randomWord . The beneﬁt here is the full utilization of the returned random\nword without entropy loss.",
+            "severity": "Low",
+            "tag": "Coding Practices [4]",
+            "recommendation": "Recommendation Revise the above routine to fully utilize the return random word.",
+            "status": "Status The issue has been ﬁxed by this commit: d582ff2."
+        },
+        {
+            "title": "Improved Raﬄe Cancellation Logic After Drawing",
+            "code": "), which may be relaxed to allow anyone to cancel it. If the rafflehas been drawn, but the\nfunction cancelAfterRandomnessRequest ( uint256 raffleId ) external onlyOwner\nRaffle storage raffle = raffles [ raffleId ];\n\n_validateRaffleStatus ( raffle , RaffleStatus . Drawing );\n\nif ( block . timestamp < raffle . drawnAt + ONE_DAY ) {\nrevert DrawExpirationTimeNotReached ();\n}\n\n_setRaffleStatus ( raffle , raffleId , RaffleStatus . Refundable );\n}",
+            "link": null,
+            "description": "By design, each rafflehas diﬀerent states in its lifecycle. While examining the state-transition\nlogic from the rafflecancellation, we notice the design can be revisited. Speciﬁcally, there are two\noccasions when a rafflemay be cancelled: (1) when it is opened but not drawn after the cutoﬀ; or\n(2) when it is drawn, but the request for randomness is not fulﬁlled for 24hours. Our analysis shows\nthe second cancellation can only be triggered by the contract owner, which may be relaxed.\nIn the following, we show below the implementation of the related cancelAfterRandomnessRequest\n()routine. It has a rather straightforward logic in cancelling the speciﬁed raffleIdand then updating\nits state to Refundable . It comes to our attention that there is a requirement on _onlyOwner (line\nrequest for randomness has not been fulﬁlled for 24hours, any user should be entitled to cancel it\nwithout aﬀecting the protocol functionality.\nnonReentrant {\n12/16 PeckShield Audit Report #: 2023-157Public\nListing 3.2: RaffleV2::cancelAfterRandomnessRequest()",
+            "severity": "Low",
+            "tag": "Coding Practices [4]",
+            "recommendation": "Recommendation We can remove the _onlyOwner verﬁcation in the above routine. In the\nmeantime, we also suggest to add the whenNotPaused modiﬁer for consistency.",
+            "status": "Status The issue has been ﬁxed by this commit: 16b56e8."
+        },
+        {
+            "title": "Trust Issue of Admin Keys",
+            "code": "function setProtocolFeeRecipient ( address _protocolFeeRecipient ) external onlyOwner {\n_setProtocolFeeRecipient ( _protocolFeeRecipient );\n}\n\n/**\n* @inheritdoc IRaffleV2\n*/\nfunction setProtocolFeeBp ( uint16 _protocolFeeBp ) external onlyOwner {\n_setProtocolFeeBp ( _protocolFeeBp );\n}\n\n/**\n* @inheritdoc IRaffleV2\n*/\nfunction updateCurrenciesStatus ( address [] calldata currencies , bool isAllowed )\nuint256 count = currencies . length ;\nfor ( uint256 i; i < count ; ) {\nisCurrencyAllowed [ currencies [i]] = ( isAllowed ? 1 : 0);\nunchecked {\n++i;\n}\n}\nemit CurrenciesStatusUpdated ( currencies , isAllowed );\n}",
+            "link": null,
+            "description": "In the RaffleV2 protocol, there is a privileged owneraccount that plays a critical role in governing and\nregulating the protocol-wide operations (e.g., conﬁgure various system parameters, claim protocol\nfees, and pause/resume protocols). In the following, we show the representative functions potentially\naﬀected by the privilege of the account.\n13/16 PeckShield Audit Report #: 2023-157Public\nexternal onlyOwner {\nListing 3.3: Example Privileged Operations in RaffleV2\nWe emphasize that the privilege assignment may be necessary and consistent with the protocol\ndesign. However, it would be better if the privileged account is governed by a DAO-like structure.\nNote that a compromised account would allow the attacker to modify a number of sensitive system\nparameters, which directly undermines the assumption of the protocol design.",
+            "severity": "Low",
+            "tag": "Security Features [3]",
+            "recommendation": "Recommendation Promptly transfer the privileged account to the intended DAO-like governance\ncontract. All changed to privileged operations may need to be mediated with necessary timelocks.\nEventually, activate the normal on-chain community-based governance life-cycle and ensure the in-\ntended trustless nature and high-quality distributed governance.",
+            "status": "Status The issue has been conﬁrmed by the team. The team intends to manage the admin"
+        }
+    ]
+}

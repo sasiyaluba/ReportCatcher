@@ -1,0 +1,27 @@
+{
+    "audit_report_name": "",
+    "project_vuln_github": "https://github.com/XterioTech/xt-contracts.git/commit/0b313ec",
+    "project_fixed_github": "https://github.com/XterioTech/xt-contracts.git/commit/d99a407",
+    "findings": [
+        {
+            "title": "Strengthened Validation on Function Arguments",
+            "code": "function s e t F e e R a t i o (\nuint256 _protocolFeeRatio ,\nuint256 _projectFeeRatio ,\nuint256 _creatorFeeRatio\n)external o n l y R o l e (MANAGER_ROLE) {\np r o t o c o l F e e R a t i o = _protocolFeeRatio ;\np r o j e c t F e e R a t i o = _ p r o j e c t F e e R a t i o ;\nc r e a t o r F e e R a t i o = _creatorFeeRatio ;\nemit SetFeeRatio ( _protocolFeeRatio , _projectFeeRatio , _creatorFeeRatio ) ;\n}\n\nfunction s e t P r o t o c o l F e e R e c i p i e n t (\naddress _ p r o t o c o l F e e R e c i p i e n t\n)external o n l y R o l e (MANAGER_ROLE) {\np r o t o c o l F e e R e c i p i e n t = _ p r o t o c o l F e e R e c i p i e n t ;\nemit S e t P r o t o c o l F e e R e c i p i e n t ( _ p r o t o c o l F e e R e c i p i e n t ) ;\n}",
+            "link": null,
+            "description": "DeFiprotocolstypicallyhaveanumberofsystem-wideparametersthatcanbedynamicallyconﬁgured\non demand. The FansCreate protocol is no exception. Speciﬁcally, if we examine the FansCreateCore\ncontract, it has deﬁned a number of protocol-wide states and parameters, such as protocolFeeRatio ,\nprojectFeeRatio , and creatorFeeRatio . In the following, we show the corresponding routines that\nconﬁgure these parameters.\nListing 3.1: FansCreateCore::setFeeRatio()/ setProtocolFeeRecipient ()\n11/15 PeckShield Audit Report #: 2024-139Public\nThese states and parameters deﬁne various aspects of the protocol operation and maintenance\nand need to exercise extra care when conﬁguring or updating them. Our analysis shows the update\nlogic on these parameters can be improved by applying more rigorous sanity checks. For example, the\nabove routines can be improved by enforcing the following requirement: require( _protocolFeeRatio\n+ _projectFeeRatio + _creatorFeeRatio < FEE_RATIO_DENOMINATOR)) .",
+            "severity": "Low",
+            "tag": "Coding Practices [4]",
+            "recommendation": "Recommendation Validate any changes regarding these system-wide parameters to ensure\nthey fall in an appropriate range.",
+            "status": "Status This issue has been ﬁxed in the following commits: d99a407."
+        },
+        {
+            "title": "Trust Issue of Admin Keys",
+            "code": "function setTransferWhitelisted (\naddress addr ,\nbool whitelisted\n) external onlyRole ( MANAGER_ROLE ) {\ntransferWhitelisted [ addr ] = whitelisted ;\n}\n\nfunction setFeeRatio (\nuint256 _protocolFeeRatio ,\nuint256 _projectFeeRatio ,\nuint256 _creatorFeeRatio\n) external onlyRole ( MANAGER_ROLE ) {\nprotocolFeeRatio = _protocolFeeRatio ;\nprojectFeeRatio = _projectFeeRatio ;\ncreatorFeeRatio = _creatorFeeRatio ;\nemit SetFeeRatio ( _protocolFeeRatio , _projectFeeRatio , _creatorFeeRatio );\n}\n\nfunction setProtocolFeeRecipient (\naddress _protocolFeeRecipient\n) external onlyRole ( MANAGER_ROLE ) {\nprotocolFeeRecipient = _protocolFeeRecipient ;\nemit SetProtocolFeeRecipient ( _protocolFeeRecipient );\n}\n\nfunction setProjectFeeRecipient (\nuint256 projectId ,\naddress _projectFeeRecipient\n) external onlyRole ( MANAGER_ROLE ) {\nprojectFeeRecipient [ projectId ] = _projectFeeRecipient ;\nemit SetProjectFeeRecipient ( projectId , _projectFeeRecipient );\n}\n\nfunction setWorkProjectId (\nuint256 workId ,\nuint256 projectId\n) external onlyRole ( MANAGER_ROLE ) {\nworkProjectId [ workId ] = projectId ;\n}",
+            "link": null,
+            "description": "In the FansCreate protocol, there is a privileged account (with the MANAGER_ROLE assignment) that\nplays a critical role in governing and regulating the system-wide operations (e.g., assign roles and\nconﬁgure fee parameters). It also has the privilege to control or govern the ﬂow of assets managed\nby this protocol. Our analysis shows that the privileged account needs to be scrutinized. In the\nfollowing, we examine the privileged account and the related privileged accesses in current contracts.\n12/15 PeckShield Audit Report #: 2024-139Public\nListing 3.2: Example Privileged Operations in FansCreateCore\nWe understand the need of the privileged functions for contract maintenance, but at the same\ntime the extra power to the administrative account may also be a counter-party risk to the protocol\nusers. It would be worrisome if the privileged administrative account is a plain EOA account. Note\nthat a multi-sig account could greatly alleviate this concern, though it is still far from perfect.\nSpeciﬁcally, a better approach is to eliminate the administration key concern by transferring the role\nto a community-governed DAO.",
+            "severity": "Medium",
+            "tag": "Security Features [3]",
+            "recommendation": "Recommendation Promptly transfer the privileged account to the intended DAO-like governance\ncontract. All changed to privileged operations may need to be mediated with necessary timelocks.\nEventually, activate the normal on-chain community-based governance life-cycle and ensure the in-\ntended trustless nature and high-quality distributed governance.",
+            "status": "Status This issue has been mitigated as the team makes use of a multi-sig account to hold the"
+        }
+    ]
+}

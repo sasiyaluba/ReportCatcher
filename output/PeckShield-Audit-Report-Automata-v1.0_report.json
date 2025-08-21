@@ -1,0 +1,37 @@
+{
+    "audit_report_name": "",
+    "project_vuln_github": "https://github.com/automata-network/conveyor-v2.git/commit/c4102e2",
+    "project_fixed_github": "https://github.com/automata-network/conveyor-v2.git/commit/f86d15b",
+    "findings": [
+        {
+            "title": "Improved Logic of ConveyorV2Router01::getAmountIn()",
+            "code": "function getAmountIn (\nuint256 amountOut ,\nuint256 reserveIn ,\nuint256 reserveOut\n) public pure override returns ( uint256 amountIn ) {\nreturn ConveyorV2Library . getAmountOut ( amountOut , reserveIn , reserveOut );\n}",
+            "link": null,
+            "description": "InConveyorV2Router01 , the getAmountIn() routine is deﬁned to calculate the required input amount\nof an asset when given an output amount of the other asset. During the analysis of this function,\nwe notice that the calculation of amountIn is routed to ConveyorV2Library.getAmountOut() (line 195)\nwhich is not correct.\nListing 3.1: ConveyorV2Router01::getAmountIn()",
+            "severity": "Medium",
+            "tag": "Business Logic [4]",
+            "recommendation": "Recommendation Correct the above getAmountIn() routine by calling the right helper function,\ni.e., ConveyorV2Library.getAmountIn() .",
+            "status": "Status The issue has been ﬁxed by this commit: 3c0fa33."
+        },
+        {
+            "title": "Incompatibility With Deﬂationary Tokens",
+            "code": "function swapExactTokensForTokens ( ConveyorV2Types . SWAP_TYPE memory swap )\nexternal\noverride\nensure ( swap . deadline )\nmetaOnly\nreturns ( uint256 [] memory amounts )\n{\naddress to = ! metaDisabled ? swap . user : msg . sender ;\namounts = ConveyorV2Library . getAmountsOut ( factory , swap . amount0 , swap . path );\nrequire ( amounts [ amounts . length - 1] >= swap . amount1 , \" ConveyorV2Router :\nTransferHelper . safeTransferFrom (\nswap . path [0] ,\nto ,\nConveyorV2Library . pairFor ( factory , swap . path [0] , swap . path [1]) ,\namounts [0]\n);\n_swap ( amounts , swap .path , to);\n}",
+            "link": null,
+            "description": "In the ConveyorV2Router01 contract, there are several routines designed to facilitate the swap between\ntokens. For example, the swapExactTokensForTokens() routine is used to swap an exact amount of\ninput tokens for as many output tokens as possible, according to the swap route determined by the\npath.\nINSUFFICIENT_OUTPUT_AMOUNT \");\nListing 3.2: ConveyorV2Router01::swapExactTokensForTokens()\nHowever, in the cases of deﬂationary tokens, the swapExactTokensForTokens() may fail. In order\nto supports tokens that take a fee on transfer, the UniswapV2 introduces another helper routine, i.e.,\nswapExactTokensForTokensSupportingFeeOnTransferTokens() .",
+            "severity": "Low",
+            "tag": "Business Logic [4]",
+            "recommendation": "Recommendation If there is a need to support deﬂationary tokens, we suggest to make\nuse of another helper routine, i.e., swapExactTokensForTokensSupportingFeeOnTransferTokens() as the\nswapExactTokensForTokens() replacement.",
+            "status": "Status The issue has been ﬁxed by this commit: f86d15b."
+        },
+        {
+            "title": "Trust Issue of Admin Keys",
+            "code": "function setConstantFee ( uint256 _newConstantFee ) public onlyOwner {\nconstantFee = _newConstantFee ;\n}\nfunction setTransferFee ( uint256 _newTransferFee ) public onlyOwner {\ntransferFee = _newTransferFee ;\n}\nfunction setRelayer ( address _relayer , bool _trusted ) public onlyOwner {\nrelayers [ _relayer ] = _trusted ;\n}\nfunction setFeeHolder ( address _feeHolder ) public onlyOwner {\nfeeHolder = _feeHolder ;\n}",
+            "link": null,
+            "description": "In the Automata ConveyorV2 protocol, there is a special administrative account, i.e., owner. This owner\naccount plays a critical role in governing and regulating the protocol-wide operations (e.g., setting\nvarious parameters). It also has the privilege to control or govern the ﬂow of assets managed by this\nprotocol. Our analysis shows that the privileged account needs to be scrutinized. In the following,\nwe examine the privileged owneraccount and its related privileged accesses in current contract.\nToelaborate,weshowbelowseveralfunctionswhichareprovidedtosetsystemparameters. These\nfunctions allow the owneraccount to change the constantFee ,transferFee ,relayers and feeHolder ,\nwhich could aﬀect how much fees should be charged from the user and where the fees would ﬂow to\nfor the execution of the meta-transactions.\nListing 3.3: Example SettersinERC20Forwarder\nWe understand the need of the privileged functions for contract maintenance, but it is worrisome\nif the privileged owneraccount is a plain EOA account. Note that a multi-sig account could greatly\nalleviate this concern, though it is still far from perfect. Speciﬁcally, a better approach is to eliminate\nthe administration key concern by transferring the role to a community-governed DAO.",
+            "severity": "Medium",
+            "tag": "Security Features [3]",
+            "recommendation": "Recommendation Promptly transfer the privileged account to the intended DAO-like governance\ncontract. All changed to privileged operations may need to be mediated with necessary timelocks.\n13/16 PeckShield Audit Report #: 2021-303Public\nEventually, activate the normal on-chain community-based governance life-cycle and ensure the in-\ntended trustless nature and high-quality distributed governance.",
+            "status": "Status The issue has been conﬁrmed by the team."
+        }
+    ]
+}

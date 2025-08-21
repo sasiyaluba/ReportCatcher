@@ -1,0 +1,57 @@
+{
+    "audit_report_name": "",
+    "project_vuln_github": "",
+    "project_fixed_github": "",
+    "findings": [
+        {
+            "title": "Unsafe ERC20 transfer() Calls",
+            "code": "function handleExtraToken ( address from , address target_token , uint256 amount ) public {\nuint256 maxOut = 0 ;\nuint256 f d i = 0 ;\nuint256 f p i = 0 ;\n\nfor(uint d i = 0 ; d i < dexs . length ; d i ++){\nfor(uint p i = 0 ; p i < path_indexes . length ; p i ++){\ni f( path_from_addr ( p i ) != from path_to_addr ( p i ) != target_token ) {\ncontinue ;\n}\nuint256 t = get_out_for_dex_path ( di , pi , amount ) ;\ni f( t > maxOut ) {\nf d i = d i ;\nf p i = p i ;\nmaxOut = t ;\n}\n}\n}\nIERC20 ( from ) . t r a n s f e r F r o m ( msg.sender ,address (t h i s ) , amount ) ;\nIERC20 ( from ) . approve ( dexs [ f d i ] , amount ) ;\nS u s h i U n i I n t e r f a c e ( dexs [ f d i ] ) . swapExactTokensForTokens ( amount , 0 , paths [ path_indexes [\n\nuint256 target_amount = IERC20 ( target_token ) . balanceOf ( address (t h i s ) ) ;\nIERC20 ( target_token ) . approve ( address (msg.sender ) , target_amount ) ;\nC F C o n t r o l l e r I n t e r f a c e ( msg.sender ) . r e f u n d T a r g e t ( target_amount ) ;\n}",
+            "link": null,
+            "description": "The earning.farm protocol pools together users’ assets and deposits them into Curveto earn CRV\ntoken. The earn_crv() function in the IUSDCPoolBase contract will be called at least every 24 hours\nto harvest CRVand transfer them to the controller. This function will call handleExtraToken() to sell\nthe tokens.\nThe token transfers are conducted via ERC20-compatible transferFrom() calls. However, while\ncalling IERC20(_token).transferFrom() , the CRVExchange contract fails to check the return value as\nshown in line 61below.\n11/19 PeckShield Audit Report #: 2021-036Public\nf p i ] ] , address (t h i s ) ,block .timestamp + 10800) ;\nListing 3.1: CRVExchange.sol\nWhenthe _tokencontractfailstorevertforwhateverreason, thecallerof transferFrom() functions\ncannot ensure if the tokens are transferred successfully. In addition, certain ERC20 token contracts\ndo not have a return value in its transferFrom() functions. To deal with these incompatibility issues,\nwe suggest to use OpenZeppelin’s SafeERC20 library to accommodate various idiosyncrasies in current\nERC20 implementations.",
+            "severity": "Informational",
+            "tag": "Business Logic [4]",
+            "recommendation": "Recommendation Use OpenZeppelin’s SafeERC20 routines when interacting with ERC20 con-\ntracts.",
+            "status": "Status This issue has been ﬁxed by the team in the patch ﬁle: 87ca161."
+        },
+        {
+            "title": "Non-Governance-Based Admin of TimeLock And Related",
+            "code": "function pauseAndTransferTo ( address _target ) public onlyOwner {\n// pull out all target token\nuint256 cur = ICurvePool ( current_pool ) . get_lp_token_balance ( ) ;\nICurvePool ( current_pool ) . withdraw ( cur ) ;\nuint256 b = IERC20 ( target_token ) . balanceOf ( address (t h i s ) ) ;\n\nIERC20 ( target_token ) . s a f e T r a n s f e r ( _target , b ) ;\n\ncurrent_pool = address (0 x0 ) ;\n}\n\nevent ChangeFeePool ( address old , address _new) ;\nfunction changeFeePool ( address _fp ) public onlyOwner {\naddress o l d = fee_pool ;\nfee_pool = _fp ;\nemit ChangeFeePool ( old , fee_pool ) ;\n}\n\nevent ChangeHarvestFee ( uint256 old , uint256 _new) ;\nfunction changeHarvestFee ( uint256 _fee ) public onlyOwner {\nrequire ( _fee < ratio_base , \" invalid fee \" ) ;\nuint256 o l d = h a r v e s t _ f e e _ r a t i o ;\nh a r v e s t _ f e e _ r a t i o = _fee ;\nemit ChangeHarvestFee ( old , h a r v e s t _ f e e _ r a t i o ) ;\n}",
+            "link": null,
+            "description": "In earning.farm protocol, , the owner of CFController contract plays a critical role in conﬁguring\nparameters and withdrawing tokens. It can call the pauseAndTransferTo() funtion to withdraw assets\nfrom the Curveand sends it to the target. It can also set the important parameters fee_pool,\nharvest_fee_ratio by calling the ChangeFeePool() ,ChangeHarvestFee() functions. These parameters\nare used to collect fees when users deposit tokens into vault.\n12/19 PeckShield Audit Report #: 2021-036Public\nListing 3.2: Controller . sol\nWith great privilege comes great responsibility. In order to make the protocol safer, the owner\nof the contract should not be an EOA address but a Timelock or a DAOcontract. So we recommend\nthe team to transfer the ownership of the contract to a Timelock,multi-signature or a DAOcontract\nafter the deployment of the project.",
+            "severity": "Informational",
+            "tag": "Security Features [3]",
+            "recommendation": "Recommendation Transfer the ownership of the contract to a Timelock,multi-signature or a\nDAOcontract.",
+            "status": "Status This issue has been conﬁrmed by the team. And they promised the owner will be a"
+        },
+        {
+            "title": "Unsafe Ownership Transition",
+            "code": "function t r a n s f e r O w n e r s h i p ( address newOwner ) public onlyOwner {\n_transferOwnership ( newOwner ) ;\n}\n\nfunction _transferOwnership ( address newOwner ) i n t e r n a l {\nrequire ( newOwner != address (0) , \" Ownable : new owner is the zero address \" ) ;\nemit O w n e r s h i p T r a n s f e r r e d ( _contract_owner , newOwner ) ;\n_contract_owner = newOwner ;\n}",
+            "link": null,
+            "description": "In earning.farm, the Ownablecontract is widely used for ownership management many contracts such\nasCFETHController ,CFController , etc. When the contract owner needs to transfer the ownership to\nanother address, she could invoke the transferOwnership() function with a newOwner address.\nListing 3.3: Ownable.sol\nHowever, if the newOwner is not the exact address of the new owner (e.g., due to a typo), nobody\ncould own that contract anymore.",
+            "severity": "Low",
+            "tag": "Business Logic [4]",
+            "recommendation": "Recommendation Implement a two-step ownership transfer mechanism that allows the new\nowner to claim the ownership by signing a transaction.\n36 function t r a n s f e r O w n e r s h i p (\n37 address newOwner\n38 )\n39 external\n40 onlyOwner\n41 {\n42 require ( newOwner != address (0) , \" Owned : Address must not be null \" ) ;\n43 require ( candidateOwner != newOwner , \" Owned : Same candidate owner \" ) ;\n44 candidateOwner = newOwner ;\n45 }\n46\n47 function claimOwner ( )\n48 external\n49 {\n50 require ( candidateOwner == msg.sender ,\" Owned : Claim ownership failed \" ) ;\n51 owner = candidateOwner ;\n52 emit OwnerChanged ( candidateOwner ) ;\n14/19 PeckShield Audit Report #: 2021-036Public\n53 }\nListing 3.4: Ownable.sol",
+            "status": "Status This issue has been conﬁrmed by the team. However, this is not a security issue, the"
+        },
+        {
+            "title": "Unsafe Minout Parameter in",
+            "code": "function handleExtraToken ( address from , address target_token , uint256 amount ) public {\nuint256 maxOut = 0 ;\nuint256 f d i = 0 ;\nuint256 f p i = 0 ;\n\nfor(uint d i = 0 ; d i < dexs . length ; d i ++){\nfor(uint p i = 0 ; p i < path_indexes . length ; p i ++){\ni f( path_from_addr ( p i ) != from path_to_addr ( p i ) != target_token ) {\ncontinue ;\n}\nuint256 t = get_out_for_dex_path ( di , pi , amount ) ;\ni f( t > maxOut ) {\nf d i = d i ;\nf p i = p i ;\nmaxOut = t ;\n}\n}\n}\nIERC20 ( from ) . t r a n s f e r F r o m ( msg.sender ,address (t h i s ) , amount ) ;\nIERC20 ( from ) . approve ( dexs [ f d i ] , amount ) ;\nS u s h i U n i I n t e r f a c e ( dexs [ f d i ] ) . swapExactTokensForTokens ( amount , 0 , paths [ path_indexes [\n\nuint256 target_amount = IERC20 ( target_token ) . balanceOf ( address (t h i s ) ) ;\nIERC20 ( target_token ) . approve ( address (msg.sender ) , target_amount ) ;\nC F C o n t r o l l e r I n t e r f a c e ( msg.sender ) . r e f u n d T a r g e t ( target_amount ) ;\n}",
+            "link": null,
+            "description": "As we introduced in Section 3.1, the IUSDCPoolBase::earn_crv() function swaps the CRVearned to\ntarget token by calling CRVExchange::handleExtraToken() . The latter loops through the DEXs and\nﬁnds out the one with best output. Then the function calls the DEX’s swapExactTokensForTokens()\nto sell the earned CRV.\nThe amountOutMin parameter of swapExactTokensForTokens() is the minimum amount of output\ntokens that must be received for the transaction not to revert.\n15/19 PeckShield Audit Report #: 2021-036Public\nf p i ] ] , address (t h i s ) ,block .timestamp + 10800) ;\nListing 3.5: CRVExchange.sol\nHowever, the amountOutMin here is set to 0. The front runners can buy the target token and sell\nthe tokens after the admin have called the IUSDCPoolBase::earn_crv() . Since the amountOutMin is 0,\nthe transaction harvesting the CRVwon’t revert if the output is small.",
+            "severity": "Medium",
+            "tag": "Business Logic [4]",
+            "recommendation": "Recommendation Calculate the amountOutMin and submit it as a parameter.",
+            "status": "Status This issue has been ﬁxed by the team in the patch ﬁle: 87ca161."
+        },
+        {
+            "title": "Incompatibility With Deﬂationary Tokens in",
+            "code": "function handleExtraToken ( address from , address target_token , uint256 amount ) public {\nuint256 maxOut = 0 ;\nuint256 f d i = 0 ;\nuint256 f p i = 0 ;\n\nfor(uint d i = 0 ; d i < dexs . length ; d i ++){\nfor(uint p i = 0 ; p i < path_indexes . length ; p i ++){\ni f( path_from_addr ( p i ) != from path_to_addr ( p i ) != target_token ) {\ncontinue ;\n}\nuint256 t = get_out_for_dex_path ( di , pi , amount ) ;\ni f( t > maxOut ) {\nf d i = d i ;\nf p i = p i ;\nmaxOut = t ;\n}\n}\n}\nIERC20 ( from ) . t r a n s f e r F r o m ( msg.sender ,address (t h i s ) , amount ) ;\nIERC20 ( from ) . approve ( dexs [ f d i ] , amount ) ;\nS u s h i U n i I n t e r f a c e ( dexs [ f d i ] ) . swapExactTokensForTokens ( amount , 0 , paths [ path_indexes [\n\nuint256 target_amount = IERC20 ( target_token ) . balanceOf ( address (t h i s ) ) ;\nIERC20 ( target_token ) . approve ( address (msg.sender ) , target_amount ) ;\nC F C o n t r o l l e r I n t e r f a c e ( msg.sender ) . r e f u n d T a r g e t ( target_amount ) ;\n}",
+            "link": null,
+            "description": "As we introduced in Section 3.4, the CRVExchange::handleExtraToken() function sells CRVwith speciﬁed\nDEXs and paths through swapExactTokensForTokens() . It swaps an exact amount of input tokens for\nas many output tokens as possible, along the route determined by the path.\n16/19 PeckShield Audit Report #: 2021-036Public\nf p i ] ] , address (t h i s ) ,block .timestamp + 10800) ;\nListing 3.6: CRVExchange.sol\nHowever, in the cases of deﬂationary tokens, the swapExactTokensForTokens() will fail. In order to\nsupports tokens that take a fee on transfer, the uniswap V2 introduces\nswapExactTokensForTokensSupportingFeeOnTransferTokens() .",
+            "severity": "Low",
+            "tag": "Business Logic [4]",
+            "recommendation": "Recommendation Use swapExactTokensForTokensSupportingFeeOnTransferTokens() instead of\nswapExactTokensForTokens() .",
+            "status": "Status This issue has been ﬁxed by the team in the patch ﬁle: 87ca161."
+        }
+    ]
+}

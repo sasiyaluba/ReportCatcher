@@ -1,0 +1,37 @@
+{
+    "audit_report_name": "",
+    "project_vuln_github": "",
+    "project_fixed_github": "",
+    "findings": [
+        {
+            "title": "Possible Double Initialization From Initializer Reentrancy",
+            "code": "modifier initializer () {\nrequire ( _initializing _isConstructor () ! _initialized , \" Initializable : contract\n\nbool isTopLevelCall = ! _initializing ;\nif ( isTopLevelCall ) {\n_initializing = true ;\n_initialized = true ;\n}\n\n_;\n\nif ( isTopLevelCall ) {\n_initializing = false ;\n}\n}\nmodifier initializer () {\nrequire ( _initializing ? _isConstructor () : ! _initialized , \" Initializable :\n\nbool isTopLevelCall = ! _initializing ;\nif ( isTopLevelCall ) {\n_initializing = true ;\n_initialized = true ;\n}\n\n_;\n\nif ( isTopLevelCall ) {\n_initializing = false ;\n}\n}",
+            "link": null,
+            "description": "The Frontera protocol supports ﬂexible contract initialization, so that the initialization task does not\nneed to be performed inside the constructor at deployment. This feature is enabled by introducing\ntheinitializer() modiﬁer that protects an initializer function from being invoked twice. It becomes\nknown that the popular OpenZepplin reference implementation has an issue that makes it possible to\nre-enter initializer() -protected functions. In particular, for this to happen, one call may need to\nbe a nested-call of the other, or both calls have to be subcalls of a common initializer() -protected\nfunction.\nThe reentrancy can be dangerous as the initialization is not part of the proxy construction, and\nit becomes possible by executing an external call to an untrusted address. As part of the ﬁx, there\nis a need to forbid initializer() -protected functions to be nested when the contract is already\nconstructed.\nTo elaborate, we show below the current initializer() implementation as well as the ﬁxed\nimplementation.\nis already initialized \");\n11/16 PeckShield Audit Report #: 2021-423Public\nListing 3.1: Initializable::initializer()\ncontract is already initialized \");\nListing 3.2: Revised Initializable::initializer()",
+            "severity": "Low",
+            "tag": "Time and State [6]",
+            "recommendation": "Recommendation Upgrade the current OpenZeppelin 4:3:2version to the latest 4:4:1so that\nwe can safely enforce the initializer() modiﬁer to prevent it from being re-entered.",
+            "status": "Status"
+        },
+        {
+            "title": "Improved Sanity Checks For System/Function Parameters",
+            "code": "function setMaxTaxDays ( uint32 _maxTaxDays ) public onlyOwner {\nmaxTaxDays = _maxTaxDays ;\n}\n\nfunction setTaxPercentPerDay ( uint32 _taxPercentPerDay ) public onlyOwner {\ntaxPercentPerDay = _taxPercentPerDay ;\n}",
+            "link": null,
+            "description": "DeFiprotocolstypicallyhaveanumberofsystem-wideparametersthatcanbedynamicallyconﬁgured\non demand. The Frontera protocol is no exception. Speciﬁcally, if we examine the GameWallet con-\n12/16 PeckShield Audit Report #: 2021-423Public\ntract,ithasdeﬁnedanumberofprotocol-wideriskparameters,suchas maxTaxDays and taxPercentPerDay\n. In the following, we show the corresponding routines that allow for their changes.\nListing 3.3: GameWallet::setMaxTaxDays() and GameWallet::setTaxPercentPerDay()\nThese parameters deﬁne various aspects of the protocol operation and maintenance and need\nto exercise extra care when conﬁguring or updating them. Our analysis shows the update logic on\nthese parameters can be improved by applying more rigorous sanity checks. Based on the current\nimplementation, certain corner cases may lead to an undesirable consequence. For example, an\nunlikely mis-conﬁguration of taxPercentPerDay may charge unreasonably high fee on the withdraw()\noperation, hence incurring cost to users or hurting the adoption of the protocol.",
+            "severity": "Low",
+            "tag": "Coding Practices [5]",
+            "recommendation": "Recommendation Validateanychangesregardingthesesystem-wideparameterstoensurethey\nfall in an appropriate range. If necessary, also consider emitting relevant events for their changes.",
+            "status": "Status"
+        },
+        {
+            "title": "Trust Issue of Admin Keys",
+            "code": "/// @notice public function for admin set public sale TOKO amount .\nfunction setTokoAmount ( uint256 _amount ) public onlyRole ( ADMIN_ROLE ) {\nrequire ( _amount > 0, \" Presale : zero amount \");\ntokoAmount = _amount ;\n}\n\n/// @notice public function for admin set public sale BNB amount .\nfunction setBNBAmount ( uint256 _amount ) public onlyRole ( ADMIN_ROLE ) {\nrequire ( _amount > 0, \" Presale : zero amount \");\nbnbAmount = _amount ;\n}\n\n// @notice withdraw TOKO from contract\nfunction withdrawTOKO () external onlyOwner {\nrequire (\nTOKO . balanceOf ( address ( this )) > 0,\n\" Presale : WITHDRAW_TOKO_FAILED \"\n);\nTOKO . safeTransfer ( msg. sender , TOKO . balanceOf ( address ( this )));\n}\n\n// @notice withdraw BNB from contract\nfunction withdrawBNB () external onlyOwner {\nrequire ( address ( this ). balance > 0, \" Presale : WITHDRAW_BNB_FAILED \");\naddress payable _to = payable ( msg . sender );\n_to . transfer ( address ( this ). balance );\n}",
+            "link": null,
+            "description": "In the Frontera protocol, there is a privileged owneraccount that plays a critical role in governing\nand regulating the system-wide operations (e.g., assign roles, conﬁgure the whitelist, and distribute\nrewards). It also has the privilege to control or govern the ﬂow of assets managed by this protocol.\nOur analysis shows that the privileged account needs to be scrutinized. In the following, we examine\nthe privileged account and their related privileged accesses in current contracts.\n13/16 PeckShield Audit Report #: 2021-423Public\nListing 3.4: Example Settersin the PreSaleContract\nIn addition, we notice the owneraccount that is able to adjust various protocol-wide risk parame-\nters. Apparently, if the privileged owneraccount is a plain EOA account, this may be worrisome and\npose counter-party risk to the protocol users. Note that a multi-sig account could greatly alleviate\nthis concern, though it is still far from perfect. Speciﬁcally, a better approach is to eliminate the\nadministration key concern by transferring the role to a community-governed DAO. In the meantime,\na timelock-based mechanism can also be considered as mitigation.",
+            "severity": "Medium",
+            "tag": "Security Features [4]",
+            "recommendation": "Recommendation Promptly transfer the privileged account to the intended DAO-like governance\ncontract. All changed to privileged operations may need to be mediated with necessary timelocks.\nEventually, activate the normal on-chain community-based governance life-cycle and ensure the in-\ntended trustless nature and high-quality distributed governance.",
+            "status": "Status"
+        }
+    ]
+}

@@ -1,0 +1,27 @@
+{
+    "audit_report_name": "",
+    "project_vuln_github": "https://github.com/pancakeswap/pancake-v3.git/commit/a447743",
+    "project_fixed_github": "https://github.com/pancakeswap/pancake-v3.git/commit/a2fbac3",
+    "findings": [
+        {
+            "title": "Timely accumulateReward() in",
+            "code": "function onERC721Received ( address , address _from , uint256 _tokenId , bytes calldata )\nif ( msg . sender != address ( nonfungiblePositionManager )) revert NotPancakeNFT ();\nDepositCache memory cache ;\n(\n,\n,\ncache . token0 ,\ncache . token1 ,\ncache .fee ,\ncache . tickLower ,\ncache . tickUpper ,\ncache . liquidity ,\n,\n,\n,\n) = nonfungiblePositionManager . positions ( _tokenId );\nif ( cache . liquidity == 0) revert NoLiquidity ();\nuint256 pid = v3PoolPid [ cache . token0 ][ cache . token1 ][ cache .fee ];\nif ( pid == 0) revert InvalidNFT ();\nPoolInfo memory pool = poolInfo [ pid ];\nILMPool LMPool = ILMPool ( pool . v3Pool . lmPool ());\nif ( address ( LMPool ) == address (0) ) revert NoLMPool ();\nUserPositionInfo storage positionInfo = userPositionInfos [ _tokenId ];\npositionInfo . tickLower = cache . tickLower ;\npositionInfo . tickUpper = cache . tickUpper ;\npositionInfo . user = _from ;\npositionInfo . pid = pid ;\nupdateLiquidityOperation ( positionInfo , _tokenId , 0);\npositionInfo . rewardGrowthInside = LMPool . getRewardGrowthInside ( cache . tickLower ,\n// Update Enumerable\naddToken (_from , _tokenId );\nemit Deposit (_from , pid , _tokenId , cache . liquidity , cache . tickLower , cache .\nreturn this . onERC721Received . selector ;\n}",
+            "link": null,
+            "description": "The MasterChefV3 contract provides an incentive mechanism that rewards the staking of the supported\nPancake V3 Positions NFT-V1 with the CAKEtoken. The rewards are carried out by designating a\nnumber of staking pools into which supported Pancake V3 Positions NFT-V1 can be staked.\nSpecially, the user can stake the supported Pancake V3 Positions NFT-V1 into the MasterChefV3\ncontract via ERC721::safeTransferFrom() . Then the MasterChefV3::onERC721Received() routine will\nbe triggered to perform the staking process. While examining its logic, we notice the need of\ntimely invoking LMPool.accumulateReward() to update the accumulated reward per share before the\nUserPositionInfo of the _tokenId (lines 354-356)is updated. Otherwise, the user may gain unex-\npected CAKEas reward.\nexternal returns ( bytes4 ) {\n11/15 PeckShield Audit Report #: 2023-065Public\ncache . tickUpper );\ntickUpper );\nListing 3.1: MasterChefV3::onERC721Received()",
+            "severity": "Medium",
+            "tag": "Business Logic [4]",
+            "recommendation": "Recommendation Timely invoke accumulateReward() when the supported Pancake V3 Positions\nNFT-V1is staked.",
+            "status": "Status The issue has been addressed by the following commit: b841c77."
+        },
+        {
+            "title": "Trust Issue of Admin Keys",
+            "code": "function setReceiver ( address _receiver ) external onlyOwner {\nif ( _receiver == address (0)) revert ZeroAddress ();\nif ( CAKE . allowance ( _receiver , address ( this )) != type ( uint256 ). max ) revert ();\nreceiver = _receiver ;\nemit NewReceiver ( _receiver );\n}\n\nfunction setLMPoolDeployer ( ILMPoolDeployer _LMPoolDeployer ) external onlyOwner {\nif ( address ( _LMPoolDeployer ) == address (0) ) revert ZeroAddress ();\nLMPoolDeployer = _LMPoolDeployer ;\nemit NewLMPoolDeployerAddress ( address ( _LMPoolDeployer ));\n}\n\nfunction updateFarmBoostContract ( address _newFarmBoostContract ) external onlyOwner {\n// farm booster can be zero address when need to remove farm booster\nFARM_BOOSTER = IFarmBooster ( _newFarmBoostContract );\nemit UpdateFarmBoostContract ( _newFarmBoostContract );\n}",
+            "link": null,
+            "description": "In the PancakeSwap V3 MasterChefV3 protocol, there is a privileged owneraccount that plays a critical\nrole in governing and regulating the protocol-wide operations (e.g., configuring various system pa-\nrameters). In the following, we show the representative functions potentially affected by the privilege\nof the account.\nListing 3.2: MasterChefV3\nWe emphasize that the privilege assignment may be necessary and consistent with the protocol\ndesign. However, it is worrisome if the privileged account is not governed by a DAO-like structure.\nNote that a compromised account would allow the attacker to modify a number of sensitive system\nparameters, which directly undermines the assumption of the protocol design.",
+            "severity": "Medium",
+            "tag": "Security Features [3]",
+            "recommendation": "Recommendation Promptly transfer the privileged account to the intended DAO-like governance\ncontract. All changed to privileged operations may need to be mediated with necessary timelocks.\nEventually, activate the normal on-chain community-based governance life-cycle and ensure the in-\ntended trustless nature and high-quality distributed governance.",
+            "status": "Status The issue has been confirmed by the team."
+        }
+    ]
+}

@@ -1,0 +1,37 @@
+{
+    "audit_report_name": "",
+    "project_vuln_github": "",
+    "project_fixed_github": "",
+    "findings": [
+        {
+            "title": "Proper CheckPoint Logic In withdraw()",
+            "code": "function withdraw () external override nonReentrant {\naddress account = _msgSender ();\nLockedBalance memory existingDeposit = lockedBalances [ account ];\nrequire ( existingDeposit . amount > 0, \"No existing lock found \");\nrequire ( existingDeposit . cooldownInitiated , \"No cooldown initiated \");\nrequire ( block . timestamp >= existingDeposit .end , \" Lock not expired .\");\nuint128 value = existingDeposit . amount ;\n\nLockedBalance memory oldDeposit = lockedBalances [ account ];\nlockedBalances [ account ] = LockedBalance (false , false , 0, 0);\nuint256 prevSupply = totalSPALocked ;\ntotalSPALocked -= value ;\n\n// oldDeposit can have either expired <= timestamp or 0 end\n// existingDeposit has 0 end\n// Both can have >= 0 amount\n_checkpoint ( account , oldDeposit , existingDeposit );\n\nIERC20Upgradeable ( SPA ). safeTransfer ( account , value );\nemit Withdraw ( account , value , block . timestamp );\nemit Supply ( prevSupply , totalSPALocked );\n}",
+            "link": null,
+            "description": "The veSPA_v1 is a Solidity implementation of the CURVE’svoting escrow. The longer users lock their\nSPA, the more voting power users will have. While examining the current withdrawal logic, we notice\nits current implementation needs to be ﬁxed. To elaborate, we show below the related withdraw()\nroutine. This routine is used for withdrawing the user deposit of SPAtokens.\n11/18 PeckShield Audit Report #: 2022-121Public\nListing 3.1: veSPA_v1::withdraw()\nThe issue occurs when the internal function _checkpoint() is invoked. Speciﬁcally, its third\nargument existingDeposit (line571) is not properly set to the correct value, i.e., the existingDeposit\nis intended to contain the new locked balance/end lock time for the user, which should be all 0. In\notherwords, withinthe withdraw() context, allitsﬁeldvalueshallberesetto 0whenthe _checkpoint()\nroutine is invoked.",
+            "severity": "High",
+            "tag": "Coding Practices [5]",
+            "recommendation": "Recommendation Add the following statement to reset the existingDeposit before passing it\nto_checkpoint() function: existingDeposit = LockedBalance(false, false, 0, 0) .",
+            "status": "Status The issue has been ﬁxed by this commit: c82097f."
+        },
+        {
+            "title": "Improved ERC20 Compliance of veSPA_v1",
+            "code": "",
+            "link": null,
+            "description": "",
+            "severity": "Informational",
+            "tag": "Coding Practices [5]",
+            "recommendation": "Recommendation Revise the veSPA_v1 implementation to ensure its ERC20-compliance.\nStatus The issue has been ﬁxed by this commit: c82097f.\n13/18 PeckShield Audit Report #: 2022-121Public\nTable 3.2: Key State-Changing Functions Deﬁned in The ERC20 Speciﬁcation",
+            "status": "Item Description Status"
+        },
+        {
+            "title": "Trust Issue of Admin Keys",
+            "code": "function killMe () external onlyOwner {\nrequire (! isKilled );\nisKilled = true ;\nIERC20 (SPA ). safeTransfer (\nemergencyReturn ,\nIERC20 (SPA ). balanceOf ( address ( this ))\n);\nemit Killed ();\n}\n/// @notice Recover ERC20 tokens from this contract\n/// @dev Tokens are sent to the emergency return address\n/// @param _coin token address\nfunction recoverERC20 ( address _coin ) external onlyOwner {\n// Only the owner address can ever receive the recovery withdrawal\nuint256 amount = IERC20 ( _coin ). balanceOf ( address ( this ));\nIERC20 ( _coin ). safeTransfer ( emergencyReturn , amount );\nemit RecoveredERC20 (_coin , amount );\n}",
+            "link": null,
+            "description": "In the Speraxprotocol, there is a privileged owneraccount that plays a critical role in governing\nand regulating the system-wide operations (e.g., kill the contract, transfer tokens and set system\nparameters). Our analysis shows that the privileged account need to be scrutinized. In the following,\nwe examine the privileged account and the related privileged accesses in current contract.\n15/18 PeckShield Audit Report #: 2022-121Public\nListing 3.2: RewardDistributor::killMe()/recoverERC20\nWe understand the need of the privileged functions for proper contract operations, but at the\nsame time the extra power to these privileged accounts may also be a counter-party risk to the\ncontract users. Therefore, we list this concern as an issue here from the audit perspective and highly\nrecommend making these privileges explicit or raising necessary awareness among protocol users.",
+            "severity": "Medium",
+            "tag": "Security Features [4]",
+            "recommendation": "Recommendation Promptly transfer the privileged account to the intended DAO-like governance\ncontract. All changes to privileged operations may need to be mediated with necessary timelocks.\nEventually, activate the normal on-chain community-based governance life-cycle and ensure the in-\ntended trustless nature and high-quality distributed governance.",
+            "status": "Status This issue has been mitigated. The team decides to use a multi-sig contract for the"
+        }
+    ]
+}

@@ -1,0 +1,37 @@
+{
+    "audit_report_name": "",
+    "project_vuln_github": "",
+    "project_fixed_github": "",
+    "findings": [
+        {
+            "title": "Possible Front-Running/MEV For Reduced Return",
+            "code": "function _swapTokensForTokens ( uint256 tokenInAmount , address tokenIn , address\nIERC20 ( tokenIn ). safeApprove ( address ( router ), tokenInAmount );\nISwapRouter . ExactInputSingleParams memory params =\nISwapRouter . ExactInputSingleParams ({\ntokenIn : tokenIn ,\ntokenOut : tokenOut ,\nrecipient : address ( this ),\ndeadline : block . timestamp ,\namountIn : tokenInAmount ,\namountOutMinimum : 0,\nlimitSqrtPrice : 0\n});\ntokenOutAmount = router . exactInputSingleSupportingFeeOnTransferTokens ( params );\n}",
+            "link": null,
+            "description": "The audited protocol has a core Poolcontract that is designed to interact with UniswapV3 DEX engine\nand manage the DEXliquidity. With that, it has the natural need of swapping tokens. Our analysis\nshows the token-swapping logic can be improved for better slippage control.\ntokenOut ) private returns ( uint256 tokenOutAmount ) {\nListing 3.1: Pool::_swapTokensForTokens()\nSpeciﬁcally, if we examine the above _swapTokensForTokens() implementation, the helper converts\nthe token from tokenIntotokenOut but uses 0asamountOutMinimum . As a result, the router performs\n12/17 PeckShield Audit Report #: 2024-289Public\nthe swap without the slippage control mechanism utilized. In other words, it may be sandwiched by\na MEV bot for proﬁt.\nThis is a common issue plaguing current AMM-based DEX solutions. Speciﬁcally, a large trade\nmay be sandwiched by a preceding sell to reduce the market price, and a tailgating buy-back of\nthe same amount plus the trade amount. Such sandwiching behavior unfortunately causes a loss\nand brings a smaller return as expected to the trading user because the swap rate is lowered by the\npreceding sell. As a mitigation, we may consider specifying the restriction on possible slippage caused\nby the trade or referencing the TWAPortime-weighted average price ofUniswapV2 . Nevertheless, we\nneed to acknowledge that this is largely inherent to current blockchain infrastructure and there is\nstill a need to continue the search eﬀorts for an eﬀective defense.",
+            "severity": "Low",
+            "tag": "Time and State [6]",
+            "recommendation": "Recommendation Develop an eﬀective mitigation to the above front-running attack to better\nprotect the interests of farming users. The same issue is also applicable to another routine, i.e.,\n_swapEthForTokens() .",
+            "status": "Status This issue has been conﬁrmed."
+        },
+        {
+            "title": "Improved Constructor Logic in Pool",
+            "code": "function initialize (\naddress _verifier ,\naddress _router ,\naddress _nonfungiblePositionManager ,\naddress _token ,\naddress _mvx ,\naddress _operator\n) external initializer {\n__Pausable_init ();\n__ReentrancyGuard_init ();\n__Ownable_init ();\nverifier = ISignatureVerifier ( _verifier );\nrouter = ISwapRouter ( _router );\nnonfungiblePositionManager = INonfungiblePositionManager (\nrewardToken = IERC20 ( _token );\nmvxToken = IERC20 ( _mvx );\noperatorAddress = _operator ;\ndeadAddress = 0 x000000000000000000000000000000000000dEaD ;\nTICK_SPACING = 60;\n}",
+            "link": null,
+            "description": "To facilitate possible future upgrade, the Poolcontract is instantiated as a proxy with actual logic\ncontracts in the backend. While examining the related contract construction and initialization logic,\nwe notice current construction can be improved.\nIn the following, we shows its initialization routine. We notice its constructor does not have any\npayload. With that, it can be improved by adding the following statement, i.e., _disableInitializers\n();. Note this statement is called in the logic contract where the initializer is locked. Therefore any\nuser will not able to call the initialize() function in the state of the logic contract and perform any\nmalicious activity. Note that the proxy contract state will still be able to call this function since the\nconstructor does not eﬀect the state of the proxy contract.\n13/17 PeckShield Audit Report #: 2024-289Public\n_nonfungiblePositionManager );\nListing 3.2: Pool::initialize()",
+            "severity": "Low",
+            "tag": "Coding Practices [5]",
+            "recommendation": "Recommendation Improve the above-mentioned constructor routine in the poolcontract",
+            "status": "Status This issue has been resolved as the imported OpenZeppelin version does not have the"
+        },
+        {
+            "title": "Trust Issue of Admin Keys",
+            "code": "function setVerifier ( address _verifier ) external onlyOwner {\nverifier = ISignatureVerifier ( _verifier );\n}\n\nfunction setRouter ( address _router ) external onlyOwner {\nrouter = ISwapRouter ( _router );\n}\n\nfunction setNonfungiblePositionManager ( address _nonfungiblePositionManager ) external\nnonfungiblePositionManager = INonfungiblePositionManager (\n}\n\nfunction setOperator ( address _operator ) external onlyOwner {\noperatorAddress = _operator ;\n}\n\nfunction setDeadAddress ( address _dead ) external onlyOwner {\ndeadAddress = _dead ;\n}\n\nfunction setTickSpacing ( int24 _tickSpacing ) external onlyOwner {\nrequire ( _tickSpacing != 0, \" not zero \");\nTICK_SPACING = _tickSpacing ;\n}\n\nfunction pause () external onlyOwner {\n_pause ();\n}\n\nfunction unpause () external onlyOwner {\n_unpause ();\n}",
+            "link": null,
+            "description": "In the PolyJeff protocol, there is a privileged owneraccount that plays a critical role in governing and\nregulating the system-wide operations (e.g., conﬁgure parameters and pause/unpause the protocol).\nIt also has the privilege to control or govern the ﬂow of assets managed by this protocol. Our analysis\nshows that the privileged account needs to be scrutinized. In the following, we examine the privileged\naccount and their related privileged accesses in current contracts.\n14/17 PeckShield Audit Report #: 2024-289Public\nonlyOwner {\n_nonfungiblePositionManager );\nListing 3.3: Example Privileged Functions in the PoolContract\nIf these privileged owneraccounts are managed by a plain EOA account, this may be worrisome\nand pose counter-party risk to the exchange users. A multi-sig account could greatly alleviate\nthis concern, though it is still far from perfect. Speciﬁcally, a better approach is to eliminate the\nadministration key concern by transferring the role to a community-governed DAO. In the meantime,\na timelock-based mechanism can also be considered as mitigation.\nMoreover, it should be noted that current contracts have the support of being deployed behind\na proxy. And there is a need to properly manage the proxy-admin privileges as they fall in this trust\nissue as well.",
+            "severity": "Medium",
+            "tag": "Security Features [4]",
+            "recommendation": "Recommendation Promptly transfer the privileged account to the intended DAO-like governance\ncontract. All changed to privileged operations may need to be mediated with necessary timelocks.\nEventually, activate the normal on-chain community-based governance life-cycle and ensure the in-\ntended trustless nature and high-quality distributed governance.",
+            "status": "Status This issue has been mitigated as the team has conﬁrmed that these privileged functions"
+        }
+    ]
+}

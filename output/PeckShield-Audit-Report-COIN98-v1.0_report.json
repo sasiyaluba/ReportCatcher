@@ -1,0 +1,37 @@
+{
+    "audit_report_name": "",
+    "project_vuln_github": "https://github.com/coin98/coin98-multisig.git/commit/10708da",
+    "project_fixed_github": "",
+    "findings": [
+        {
+            "title": "Improved Validation Of Function Arguments",
+            "code": "function changeOwners ( address [] memory nOwners , uint16 [] memory vPowers , uint16\nselfOnly ()\nexternal override returns ( bool ) {\n_changeOwners ( nOwners , vPowers , vRate );\nreturn true ;\n}\n\nfunction _changeOwners ( address [] memory nOwners , uint16 [] memory vPowers , uint16\nVoteRequirement memory requirement = _voteRequirement ;\nuint256 i;\nfor (i = 0; i < nOwners . length ; i ++) {\naddress nOwner = nOwners [i];\nuint16 cPower = _votePowers [ nOwner ];\nuint16 vPower = vPowers [i];\n...\n}\n}\n}",
+            "link": null,
+            "description": "In the Coin98Multisig contract, there is a public function changeOwners() that is designed to add/re-\nmove/change owners, with their respective voting weight. To elaborate, we show below the related\ncode snippet of the function.\nvRate )\nvRate ) internal {\nListing 3.1: Coin98Multisig::changeOwners()\n12/17 PeckShield Audit Report #: 2021-222Public\nIt comes to our attention that the changeOwners() function has the inherent assumption that the\nlength of the given array, nOwners, would be equal to the length of another given array, vPowers.\nHowever, this is not enforced inside the _changeOwners() function. If the length of these two given\narrays are diﬀerent, the execution of the _changeOwners() function could introduce unexpected result.\nWe suggest to properly validate the given arrays to have the same length.",
+            "severity": "Informational",
+            "tag": "Coding Practices [3]",
+            "recommendation": "Recommendation Validate the given arguments of changeOwners() to have the same length.",
+            "status": "Status The issue has been ﬁxed by this commit: 0d51e58."
+        },
+        {
+            "title": "Potential Reentrancy Risk in Coin98Multisig::vote()",
+            "code": "f u n c t i o n vote ( )\nisOwner ( msg.sender )\np u b l i c o v e r r i d e r e t u r n s (bool ) {\nVoteProgress memory p r o g r e s s = _voteProgress ;\nr e q u i r e ( p r o g r e s s . r e q u e s t I d > 0 , \" Coin98Multisig : No pending request \" ) ;\ni f( _votes [ msg.sender ] < p r o g r e s s . r e q u e s t I d ) {\n_votes [ msg.sender ] = p r o g r e s s . r e q u e s t I d ;\np r o g r e s s . c u r r e n t V o t e += _votePowers [ msg.sender ] ;\n_voteProgress = p r o g r e s s ;\nemit Voted ( msg.sender , p r o g r e s s . r e q u e s t I d , p r o g r e s s . currentVote , p r o g r e s s .\n}\ni f( p r o g r e s s . c u r r e n t V o t e >= p r o g r e s s . r e q u i r e d V o t e ) {\nRequest memory req = _request ;\n(bool s u c c e s s , ) = req . d e s t i n a t i o n . c a l l {value : req . value }( req . data ) ;\ni f( s u c c e s s ) {\nd e l e t e _request ;\nd e l e t e _voteProgress ;\nExecuted ( true , p r o g r e s s . r e q u e s t I d , req . d e s t i n a t i o n , req . value , req . data )\n}\ne l s e {\nExecuted ( f a l s e , p r o g r e s s . r e q u e s t I d , req . d e s t i n a t i o n , req . value , req . data\n}\n}\nr e t u r n true ;\n}",
+            "link": null,
+            "description": "A common coding best practice in Solidity is the adherence of checks-effects-interactions principle.\nThis principle is eﬀective in mitigating a serious attack vector known as re-entrancy . Via this\nparticular attack vector, a malicious contract can be reentering a vulnerable contract in a nested\nmanner. Speciﬁcally, it ﬁrst calls a function in the vulnerable contract, but before the ﬁrst instance\nof the function call is ﬁnished, second call can be arranged to re-enter the vulnerable contract by\ninvoking functions that should only be executed once. This attack was part of several most prominent\nhacks in Ethereum history, including the DAO[9] exploit, and the recent Uniswap/Lendf.Me hack [8].\nWe notice there is an occasion where the checks-effects-interactions principle is violated. Using\nthe Coin98Multisig as an example, the vote()function (see the code snippet below) is provided to\nexternally call a contract to execute the request if enough votes. However, the invocation of an\nexternal contract requires extra care in avoiding the above re-entrancy .\nApparently, the interaction with the external contract (line 189) starts before eﬀecting the update\non internal states (lines 191and 192), hence violating the principle. In this particular case, if the\nexternal contract has certain hidden logic that may be capable of launching re-entrancy via the very\nsame vote()function.\n13/17 PeckShield Audit Report #: 2021-222Public\nr e q u i r e d V o t e ) ;\n;\n) ;\nListing 3.2: Coin98Multisig :: vote()",
+            "severity": "Medium",
+            "tag": "Time and State [4]",
+            "recommendation": "Recommendation Apply necessary reentrancy prevention by making use of the common\nnonReentrant modiﬁer.",
+            "status": "Status The issue has been ﬁxed by this commit: 10708da."
+        },
+        {
+            "title": "Redundant State/Code Removal",
+            "code": "modifier notOwner ( address owner ) {\nrequire ( _votePowers [ owner ] == 0, \" Coin98Multisig : Already an owner \");\n_;\n}\nmodifier validVotingPower ( uint256 vPower ) {\nrequire ( vPower > 0, \" Coin98Multisig : Invalid vote weight \");\n_;\n}",
+            "link": null,
+            "description": "In the Coin98Multisig contract, we observe the inclusion of certain unused code or the presence of\nunnecessary redundancies that can be safely removed. For example, the modiﬁer notOwner() and the\nmodiﬁer validVotingPower() are deﬁned but not used throughout the entire Coin98Multisig contract.\nIf there is no usage of these modiﬁers, we suggest to simplify the contract by removing the redundant\ncode.\n14/17 PeckShield Audit Report #: 2021-222Public\nListing 3.3: notOwner()/validVotingPower()",
+            "severity": "Informational",
+            "tag": "Coding Practices [3]",
+            "recommendation": "Recommendation Consider the removal of the redundant code with a simpliﬁed implementa-\ntion.",
+            "status": "Status The issue has been ﬁxed by this commit: 0d51e58."
+        }
+    ]
+}

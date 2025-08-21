@@ -1,0 +1,47 @@
+{
+    "audit_report_name": "",
+    "project_vuln_github": "https://github.com/pancakeswap/pancake-v3.git/commit/84fd2f9",
+    "project_fixed_github": "https://github.com/pancakeswap/pancake-v3.git/commit/a447743",
+    "findings": [
+        {
+            "title": "Improper Event Information in",
+            "code": ").\nevent OwnerChanged ( address indexed oldOwner , address indexed newOwner );\nfunction setOwner ( address _owner ) external onlyOwner {\nowner = _owner ;\nemit OwnerChanged (owner , _owner );\n}",
+            "link": null,
+            "description": "InEthereum, the eventis an indispensable part of a contract and is mainly used to record a variety\nof runtime dynamics. In particular, when an eventis emitted, it stores the arguments passed in\ntransaction logs and these logs are made accessible to external analytics and reporting tools. Events\ncan be emitted in a number of scenarios. One particular case is when system-wide parameters or\nsettings are being changed. Another case is when tokens are being minted, transferred, or burned.\nWhile examining the events that reflect the PancakeV3FactoryOwner dynamics, we notice there is\nan incorrect event information in the setOwner() routine. To elaborate, we show below the related\ncode snippet of the contract. By design, the setOwner() routine is used to transfer ownership to\nanother address if needed. Within the routine, the event OwnerChanged(address indexed oldOwner,\naddress indexed newOwner) will be emitted to reflect the operation. According to the event definition,\nthe first oldOwner parameter indicates the old owner and the second newOwner parameter represents\nthe new owner. However, we notice both parameters are the new owner in the emitted event (line\n11/17 PeckShield Audit Report #: 2023-058Public\nListing 3.1: PancakeV3FactoryOwner::setOwner()",
+            "severity": "Informational",
+            "tag": "Business Logic [7]",
+            "recommendation": "Recommendation Properly emit the above-mentioned event with accurate information to\ntimely reflect state changes. This is very helpful for external analytics and reporting tools.",
+            "status": "Status The issue has been addressed by the following commit: a447743."
+        },
+        {
+            "title": "Redundant State/Code Removal",
+            "code": "function createPool (\naddress tokenA ,\naddress tokenB ,\nuint24 fee\n) external override returns ( address pool ) {\nrequire ( tokenA != tokenB );\n( address token0 , address token1 ) = tokenA < tokenB ? ( tokenA , tokenB ) : ( tokenB ,\nrequire ( token0 != address (0));\nint24 tickSpacing = feeAmountTickSpacing [ fee ];\nrequire ( tickSpacing != 0);\nTickSpacingExtraInfo memory info = feeAmountTickSpacingExtraInfo [ fee ];\nrequire ( tickSpacing != 0 && info . enabled , \" fee is not available yet \");\nif ( info . whitelistRequested ) {\nrequire ( _whiteListAddresses [ msg . sender ], \" user should be in the white list\n}\nrequire ( getPool [ token0 ][ token1 ][ fee ] == address (0) );\npool = IPancakeV3PoolDeployer ( poolDeployer ). deploy ( address ( this ), token0 , token1\ngetPool [ token0 ][ token1 ][ fee ] = pool ;\n// populate mapping in the reverse direction , deliberate choice to avoid the\ngetPool [ token1 ][ token0 ][ fee ] = pool ;\nemit PoolCreated ( token0 , token1 , fee , tickSpacing , pool );\n}",
+            "link": null,
+            "description": "In the PancakeSwap V3 protocol, the PancakeV3Factory contract is one of the main entries. In particular,\none entry routine, i.e., createPool() , is designed to create a new pool. While examining its logic, we\nobserve the presence of unnecessary redundancies that can be safely removed.\nTo elaborate, we show below the related code snippet of the PancakeV3Factory contract. Inside\nthe createPool() routine, the requirement of require(tickSpacing != 0) (line 57) is called to ensure\nthat the user specified swap feefor the pool has been enabled by the privileged owner. It comes to\nour attention that there is the same sanity check inside the routine (line 59). We suggest to remove\nthe redundant code safely (line 57).\ntokenA );\nfor this fee tier \");\n12/17 PeckShield Audit Report #: 2023-058Public\n, fee , tickSpacing );\ncost of comparing addresses\nListing 3.2: PancakeV3Factory::createPool()",
+            "severity": "Informational",
+            "tag": "Coding Practices [6]",
+            "recommendation": "Recommendation Consider the removal of the redundant code.",
+            "status": "Status The issue has been addressed by the following commit: a447743."
+        },
+        {
+            "title": "Immutable States If Only Set at Constructor()",
+            "code": "contract PancakeV3Factory is IPancakeV3Factory {\n/// @inheritdoc IPancakeV3Factory\naddress public override owner ;\n\n/// @inheritdoc IPancakeV3Factory\naddress public override poolDeployer ;\n...\n}",
+            "link": null,
+            "description": "Since version 0.6.5,Solidity introduces the feature of declaring a state as immutable . An immutable\nstate variable can only be assigned during contract creation, but will remain constant throughout the\nlife-time of a deployed contract. The main benefit of declaring a state as immutable is that reading\nthe state is significantly cheaper than reading from regular storage, since it is not stored in storage\nanymore. Instead, an immutable state will be directly inserted into the runtime code.\nThis feature is introduced based on the observation that the reading and writing of storage-based\ncontract states are gas-expensive. Therefore, it is always preferred if we can reduce, if not eliminate,\nstorage reading and writing as much as possible. Those state variables that are written only once\nare candidates of immutable states under the condition that each fits the pattern, i.e., “a constant,\nonce assigned in the constructor, is read-only during the subsequent operation.”\nWhile examining all the state variables defined in the PancakeSwap V3 protocol, we observe the\npoolDeployer storage variable defined in the PancakeV3Factory contract needs not to be updated\ndynamically. It can be declared as immutable for gas efficiency.\n13/17 PeckShield Audit Report #: 2023-058Public\nListing 3.3: PancakeV3Factory",
+            "severity": "Informational",
+            "tag": "Coding Practices [6]",
+            "recommendation": "Recommendation Revisitthestatevariabledefinitionandmakegooduseof immutable /constant\nstates.",
+            "status": "Status The issue has been addressed by the following commit: a447743."
+        },
+        {
+            "title": "Trust Issue of Admin Keys",
+            "code": "function setFactoryOwner ( address _owner ) external onlyOwner {\nfactory . setOwner ( _owner );\n}\n\nfunction enableFeeAmount ( uint24 fee , int24 tickSpacing ) external onlyOwner {\nfactory . enableFeeAmount (fee , tickSpacing );\n}\n\nfunction setFeeProtocol ( IPancakeV3Pool pool , uint8 feeProtocol0 , uint8 feeProtocol1 )\npool . setFeeProtocol ( feeProtocol0 , feeProtocol1 );\n}\n\nfunction collectProtocol (\nIPancakeV3Pool pool ,\naddress recipient ,\nuint128 amount0Requested ,\nuint128 amount1Requested\n) external onlyOwner returns ( uint128 amount0 , uint128 amount1 ) {\nreturn pool . collectProtocol ( recipient , amount0Requested , amount1Requested );\n}\n\nfunction setLmPool ( address pool , address lmPool ) external onlyOwnerOrLmPoolDeployer\nIPancakeV3PoolWithLmPool ( pool ). setLmPool ( IPancakeV3LmPool ( lmPool ));\n}",
+            "link": null,
+            "description": "Inthe PancakeSwap V3 protocol, thereisaprivileged owneraccountthatplaysacriticalroleingoverning\nand regulating the protocol-wide operations (e.g., configuring various system parameters). In the\nfollowing, we show the representative functions potentially affected by the privilege of the account.\nexternal onlyOwner {\n14/17 PeckShield Audit Report #: 2023-058Public\n{\nListing 3.4: PancakeV3FactoryOwner\nWe emphasize that the privilege assignment may be necessary and consistent with the protocol\ndesign. However, it is worrisome if the privileged account is not governed by a DAO-like structure.\nNote that a compromised account would allow the attacker to modify a number of sensitive system\nparameters, which directly undermines the assumption of the protocol design.",
+            "severity": "Medium",
+            "tag": "Security Features [5]",
+            "recommendation": "Recommendation Promptly transfer the privileged account to the intended DAO-like governance\ncontract. All changed to privileged operations may need to be mediated with necessary timelocks.\nEventually, activate the normal on-chain community-based governance life-cycle and ensure the in-\ntended trustless nature and high-quality distributed governance.",
+            "status": "Status The issue has been confirmed by the team."
+        }
+    ]
+}

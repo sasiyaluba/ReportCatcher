@@ -1,0 +1,47 @@
+{
+    "audit_report_name": "",
+    "project_vuln_github": "https://github.com/VeChainDEXCode/vvet.git/commit/818fa11",
+    "project_fixed_github": "https://github.com/VeChainDEXCode/vvet.git/commit/6339f7f",
+    "findings": [
+        {
+            "title": "Improved Precision By Multiplication-Before-Division",
+            "code": "function calculateVTHO (\nuint48 t1 ,\nuint48 t2 ,\nuint104 vetAmount\n)public pure returns (uint104 vtho ) {\nrequire ( t1 <= t2 , \"t1 should be <= t2\" ) ;\nreturn ( ( vetAmount ∗5) / (10 ∗∗9) ) ∗( t2 −t1 ) ;\n}",
+            "link": null,
+            "description": "The lack of floatsupport in Solidity may introduce a subtle and troublesome issue: precision loss.\nIn this section, we examine one possible precision loss source that stems from the diﬀerent orders\nwhen both multiplication ( mul) and division ( div) are involved.\nIn particular, we use the calculateVTHO() (in the StakingModel contract) as an example. This\nroutine is used to calculate the amount of VTHOsthat will be rewarded to the user.\nListing 3.1: StakingModel::calculateVTHO()\nWe notice the calculation of the amount of VTHOs(line 91) involves mixed multiplication and\ndevision. For improved precision, it is better to calculate the multiplication before the division, i.e.,\n(vetAmount * 5)* (t2 - t1)/ (10**9) .",
+            "severity": "Low",
+            "tag": "Numeric Errors [9]",
+            "recommendation": "Recommendation Revise the above calculations to better mitigate possible precision loss.",
+            "status": "Status This issue has been ﬁxed in the commit: 695b76b."
+        },
+        {
+            "title": "Redundant Check in Modiﬁer checkItemBalance()",
+            "code": "function withdraw ( uint256 wad ) public {\nrequire ( vetBalance (msg . sender ) >= wad );\nremoveVET ( msg . sender , wad );\npayable ( msg . sender ). transfer ( wad );\nemit Withdrawal ( msg . sender , wad );\n}\nfunction removeVET ( address addr , uint256 amount ) restrict ( amount ) internal {\n_update ( addr );\nrequire ( users [ addr ]. balance >= uint104 ( amount ), \" insuffcient vet\");\nusers [ addr ]. balance -= uint104 ( amount );\n}",
+            "link": null,
+            "description": "InVVET9, there is a routine withdraw() that is used to withdraw VETs. To elaborate, we show below\nthe code snippet of related functions.\nListing 3.2: VVET9::withdraw()\nListing 3.3: StakingModel::removeVET()\nWe notice that the check on require(vetBalance(msg.sender)>= wad) in the withdraw() routine\n(line 29) is redundant because there is the same validity check in the removeVET() function, which\nchecks users[addr].balance >= uint104(amount) (line 38). Note the same issue also exists on another\nroutine, i.e., transferFrom() .",
+            "severity": "Informational",
+            "tag": "Security Features [6]",
+            "recommendation": "Recommendation Remove the redundant checks on withdraw() and transferFrom() .",
+            "status": "Status The issue has been ﬁxed by the following commits: 6339f7f and 27a1f4e."
+        },
+        {
+            "title": "approve()/transferFrom() Race Condition",
+            "code": "function approve ( address guy , uint256 wad ) public returns ( bool ) {\nallowance [ msg . sender ][ guy ] = wad ;\nemit Approval (msg. sender , guy , wad );\nreturn true ;\n}",
+            "link": null,
+            "description": "There is a known race condition issue regarding approve() /transferFrom() [1]. Speciﬁcally, when\na user intends to reduce the allowed spending amount previously approved from, say, 10 VVETsto 1\nVVET. The previously approved spender might race to transfer the amount the user initially approved\n(the 10 VVETs) and then additionally spend the new amount the user just approved (1 VVET). This\nbreaks the user’s intention of restricting the spender to the new amount, notthe sum of old amount\nand new amount.\nToalleviatesuchconcern, itisrecommendedtoapplyaknownworkaround(e.g., increaseApproval\n()/decreaseApproval() )andfurtheraddnecessarysanitycheckswhenenteringthe approve() function.\nListing 3.4: VVET9::approve()",
+            "severity": "Low",
+            "tag": "Time and State [7]",
+            "recommendation": "Recommendation Addadditionalsanitychecksin approve() andworkaroundfunctions increaseApproval\n()/decreaseApproval() .\n44 function approve ( address guy , uint256 wad ) public returns ( bool ) {\n45 require (( wad ==0) || allowance [ msg . sender ][ guy ] ==0) ;\n46 allowance [ msg . sender ][ guy ] = wad ;\n47 emit Approval (msg. sender , guy , wad );\n48 return true ;\n49 }\n50 function increaseApproval ( address guy , uint wad ) external returns ( bool ) {\n51 allowance [ msg . sender ][ guy ] = add ( allowance [ msg . sender ][ guy ], ( wad ));\n52 emit Approval (msg. sender , guy , allowance [ msg. sender ][ guy ]);\n53 return true ;\n54 }\n55 function decreaseApproval ( address guy , uint wad ) external returns ( bool ) {\n56 allowance [ msg . sender ][ guy ] = sub ( allowance [ msg . sender ][ guy ], ( wad ));\n57 emit Approval (msg. sender , guy , allowance [ msg. sender ][ guy ]);\n58 return true ;\n59 }\nListing 3.5: Revised VVET9\n13/18 PeckShield Audit Report #: 2021-252Public",
+            "status": "Status The issue has been conﬁrmed by the team."
+        },
+        {
+            "title": "Suggested Event Generation For Allowance Changes",
+            "code": "function transferFrom (\naddress src ,\naddress dst ,\nuint256 wad\n) public returns ( bool ) {\nrequire ( vetBalance (src ) >= wad );\nif (\nsrc != msg . sender && allowance [ src ][ msg . sender ] != type ( uint256 ). max\n) {\nrequire ( allowance [ src ][ msg . sender ] >= wad );\nallowance [ src ][ msg . sender ] -= wad ;\n}\nremoveVET (src , wad );\naddVET (dst , wad );\nemit Transfer (src , dst , wad );\nreturn true ;\n}",
+            "link": null,
+            "description": "InEthereum, the eventis an indispensable part of a contract and is mainly used to record a variety\nof runtime dynamics. In particular, when an eventis emitted, it stores the arguments passed in\ntransaction logs and these logs are made accessible to external analytics and reporting tools. Events\ncan be emitted in a number of scenarios. One particular case is when system-wide parameters or\nsettings are being changed. Another case is when tokens are being minted, transferred, or burned.\nIn the following, we use the transferFrom() routine as an example. This routine is used to transfer\ntokens from the senderto the recipient using the allowance mechanism, which deducts amountfrom\nthe caller’s allowance. While examining the events that reﬂect the protocol dynamics, we notice an\nApproval event could be emitted on calls to transferFrom() . This allows applications to reconstruct\nthe allowance for all accounts just by listening to the events.\nListing 3.6: VVET9::transferFrom()\n14/18 PeckShield Audit Report #: 2021-252Public",
+            "severity": "Informational",
+            "tag": "Coding Practices [8]",
+            "recommendation": "Recommendation Emits an Approval event to indicate the updated allowance.",
+            "status": "Status This issue has been ﬁxed in the commit: 473d87a."
+        }
+    ]
+}

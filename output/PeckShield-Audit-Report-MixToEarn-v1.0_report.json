@@ -1,0 +1,37 @@
+{
+    "audit_report_name": "",
+    "project_vuln_github": "https://github.com/MixToEarn/smart-contracts.git/commit/6ca51a4",
+    "project_fixed_github": "https://github.com/MixToEarn/smart-contracts.git/commit/6ca51a4",
+    "findings": [
+        {
+            "title": "Revisited deposit() Logic in Mixer1",
+            "code": "function deposit ( uint256 identityCommitment ) public payable {\n\nif( LIMIT > msg . value ){\nrevert (\" Insufficient inventory \");\n}\nif( CommitmentState [ identityCommitment ] == true ){\nrevert (\"It is used Commitment \");\n}\n\n\n// calculate fee\nuint ParticipationFee = LIMIT * FEE / 10000;\nuint Total = LIMIT - ParticipationFee ;\n\n\n\n( bool success ,) = payable ( address ( this )). call { value : Total }(\"\");\n( bool succesd ,) = payable ( LAYAER ). call { value : ParticipationFee }(\"\");\n\nverifiyer . addMember ( IndexId , identityCommitment );\n\nCommitmentState [ identityCommitment ]= true ;\nCommitmentList . push ( identityCommitment );\nWithAble [ identityCommitment ] = Total ;\n\nemit Deposit ( identityCommitment , block . timestamp );\n}",
+            "link": null,
+            "description": "The Mixer1contract allows users to deposit supported assets and the deposit will be charged for 1%\nfee. Our analysis shows the current deposit logic needs to be revised.\nTo elaborate, we show below the related deposit() routine. Notice that it allows the deposit more\nthan the speciﬁed LIMITand the user is limited to withdraw LIMIT - ParticipationFee . Moreover,\nit comes to our attention that the deposit logic makes a low-level call to the contract itself, i.e.,\npayable(address(this)).call() (line 61) and this low-level call is always reverted. The reason is that\nthe contact does not implement the receive() orfallback() handlers to accept the native coin. With\nthat, we suggest to remove this speciﬁc low-level call and refund the user if the user sends extra\ntokens ( msg.value-LIMIT ).\n11/16 PeckShield Audit Report #: 2023-191Public\nListing 3.1: Mixer1::deposit()",
+            "severity": "Medium",
+            "tag": "Business Logic [5]",
+            "recommendation": "Recommendation Revise the above routine to remove the low-level call as well as refund extra\nfunds that have been sent in.",
+            "status": "Status The issue has been ﬁxed by this commit: 6ca51a4."
+        },
+        {
+            "title": "Improved Validation on Protocol Parameters",
+            "code": "function setPutFee ( uint128 _newFee ) public onlyOwner ( ) returns (bool ) {\nFEE = _newFee ;\nreturn true ;\n}",
+            "link": null,
+            "description": "DeFiprotocolstypicallyhaveanumberofsystem-wideparametersthatcanbedynamicallyconﬁgured\non demand. The MixToEarn protocol is no exception. Speciﬁcally, if we examine the Mixer1contract,\nit has deﬁned a number of protocol-wide risk parameters, such as FEEand LAYAER. In the following,\nwe show an example routine that allows for the FEEchange.\nListing 3.2: Mixer1::setPutFee()\nThese parameters deﬁne various aspects of the protocol operation and maintenance and need to\nexercise extra care when conﬁguring or updating them. Our analysis shows the update logic on these\n12/16 PeckShield Audit Report #: 2023-191Public\nparameters can be improved by applying more rigorous sanity checks. Based on the current imple-\nmentation, certain corner cases may lead to an undesirable consequence. For example, an unlikely\nmis-conﬁguration of FEEmay charge unreasonably high fee in the user deposits, hence incurring cost\nto borrowers or hurting the adoption of the protocol.",
+            "severity": "Low",
+            "tag": "Coding Practices [4]",
+            "recommendation": "Recommendation Validate any changes regarding these system-wide parameters to ensure\nthey fall in an appropriate range.",
+            "status": "Status The issue has been ﬁxed by this commit: 6ca51a4."
+        },
+        {
+            "title": "Suggested Immutable/Constant Use in Mixer1",
+            "code": "contract Mixer1 {\n\nIVerifier public verifiyer ;\n\nuint256 public IndexId ;\nuint LIMIT = 1000000000000000000; //1\nuint [] CommitmentList ;\nuint128 FEE = 100; // 1%\n\naddress LAYAER ;\naddress OWNER ;\n\nbool withdraw_able = false ;\n...\n}",
+            "link": null,
+            "description": "Since version 0:6:5,Solidity introduces the feature of declaring a state as immutable . An immutable\nstate variable can only be assigned during contract creation, but will remain constant throughout the\nlife-time of a deployed contract. The main beneﬁt of declaring a state as immutable is that reading\nthe state is signiﬁcantly cheaper than reading from regular storage, since it is not stored in storage\nanymore. Instead, an immutable state will be directly inserted into the runtime code.\nThis feature is introduced based on the observation that the reading and writing of storage-based\ncontract states are gas-expensive. Therefore, it is always preferred if we can reduce, if not eliminate,\nstorage reading and writing as much as possible. Those state variables that are written only once\nare candidates of immutable states under the condition that each ﬁts the pattern, i.e., “a constant,\nonce assigned in the constructor, is read-only during the subsequent operation.”\nWhile examining all the state variables deﬁned in the MixToEarn protocol, we observe there are\nseveral variables that need not to be updated dynamically. Examples include verifiyer ,IndexId,\nLIMIT, and FEE. They can be declared as immutable orconstant for gas eﬃciency.\n13/16 PeckShield Audit Report #: 2023-191Public\nListing 3.3: Example States Deﬁned in Mixer1",
+            "severity": "Low",
+            "tag": "Coding Practices [4]",
+            "recommendation": "Recommendation Revisitthestatevariabledeﬁnitionandmakegooduseof immutable /constant\nstates.",
+            "status": "Status The issue has been ﬁxed by this commit: 6ca51a4."
+        }
+    ]
+}

@@ -1,0 +1,37 @@
+{
+    "audit_report_name": "",
+    "project_vuln_github": "https://github.com/SatoshiVM/svm-bridge-contracts-audit.git/commit/e10d25a",
+    "project_fixed_github": "https://github.com/SatoshiVM/svm-bridge-contracts-audit.git/commit/066149e",
+    "findings": [
+        {
+            "title": "Revisited Reentrancy Protection in BTCVault",
+            "code": "function deposit ( uint256 amount ) external onlyActiveBridge {\naddress sender = msg. sender ;\n_releaseBTC ( amount , sender );\ntotalSupply += amount ;\nemit Deposit ( sender , amount );\n}\n\nfunction withdraw ( uint256 amount ) external payable override nonReentrant\naddress sender = msg. sender ;\nuint256 value = msg . value ;\nrequire ( amount != 0, \" BTCVault : ZERO_AMOUNT \");\nrequire ( value == amount , \" BTCVault : INVALID_VALUE \");\ntotalSupply -= amount ;\nemit Withdraw (sender , amount );\n}",
+            "link": null,
+            "description": "A common coding best practice in Solidity is the adherence of checks-effects-interactions principle.\nThis principle is eﬀective in mitigating a serious attack vector known as re-entrancy . Via this\nparticular attack vector, a malicious contract can be reentering a vulnerable contract in a nested\nmanner. Speciﬁcally, it ﬁrst calls a function in the vulnerable contract, but before the ﬁrst instance\nof the function call is ﬁnished, second call can be arranged to re-enter the vulnerable contract by\ninvoking functions that should only be executed once. This attack was part of several most prominent\nhacks in Ethereum history, including the DAO[11] exploit, and the Uniswap/Lendf.Me hack [10].\nWe notice there are occasions where the checks-effects-interactions principle is violated. Using\nthe BTCVault as an example, the deposit() function (see the code snippet below) is provided to\nexternally call a token contract to transfer assets. However, the invocation of an external contract\nrequires extra care in avoiding the above re-entrancy . For example, the interaction with the external\ncontract (line 44) start before eﬀecting the update on internal state (line 45) , hence violating the\nprinciple. In this particular case, if the external contract has certain hidden logic that may be capable\nof launching re-entrancy via the same entry function.\n11/17 PeckShield Audit Report #: 2024-081Conﬁdential\nonlyActiveBridge {\nListing 3.1: BTCVault::deposit()",
+            "severity": "Low",
+            "tag": "Time and State [6]",
+            "recommendation": "Recommendation Apply necessary reentrancy prevention by following the checks-effects-\ninteractions principle and utilizing the necessary nonReentrant modiﬁer to block possible re-entrancy .",
+            "status": "Status The issue has been ﬁxed in the following commit: 14cc2b6."
+        },
+        {
+            "title": "Suggested immutable State of _anchor in",
+            "code": "abstract contract BoolConsumerBase is ERC165 , IBoolConsumerBase {\nerror NOT_ANCHOR ( address wrongAnchor );\n\nbytes32 public constant PURE_MESSAGE = keccak256 (\" PURE_MESSAGE \");\n\naddress internal _anchor ;\n\nconstructor ( address anchor_ ) {\n_anchor = anchor_ ;\n}\n...\n}",
+            "link": null,
+            "description": "Since version 0:6:5,Solidity introduces the feature of declaring a state as immutable . An immutable\nstate variable can only be assigned during contract creation, but will remain constant throughout the\nlife-time of a deployed contract. The main beneﬁt of declaring a state as immutable is that reading\nthe state is signiﬁcantly cheaper than reading from regular storage, since it is not stored in storage\nanymore. Instead, an immutable state will be directly inserted into the runtime code.\nThis feature is introduced based on the observation that the reading and writing of storage-based\ncontract states are gas-expensive. Therefore, it is always preferred if we can reduce, if not eliminate,\nstorage reading and writing as much as possible. Those state variables that are written only once\nare candidates of immutable states under the condition that each ﬁts the pattern, i.e., “a constant,\nonce assigned in the constructor, is read-only during the subsequent operation.”\nWhile examining all the state variables deﬁned in the BoolConsumerBase contract, we observe there\nare several variables that need not to be updated dynamically. They can be declared as immutable for\ngas eﬃciency.\n12/17 PeckShield Audit Report #: 2024-081Conﬁdential\nListing 3.2: The BoolConsumerBase Contract",
+            "severity": "Informational",
+            "tag": "Coding Practices [5]",
+            "recommendation": "Recommendation Revisitthestatevariabledeﬁnitionandmakegooduseof immutable /constant\nstates.",
+            "status": "Status The issue has been ﬁxed in the following commit: 14cc2b6."
+        },
+        {
+            "title": "Trust Issue of Admin Keys",
+            "code": "function setMinWithdrawAmount ( uint128 newMinWithdrawAmount ) external onlyOwner {\nminWithdrawAmount = newMinWithdrawAmount ;\nemit SetMinWithdrawAmount ( newMinWithdrawAmount );\n}\n\nfunction setWithdrawFee ( uint256 newFee ) external onlyOwner {\nwithdrawFee = newFee ;\nemit SetWithdrawFee ( newFee );\n}\n\nfunction setDepositFee ( uint256 newFee ) external onlyOwner {\ndepositFee = newFee ;\nemit SetDepositFee ( newFee );\n}\n\nfunction setFeeRecipient ( address newRecipient ) external onlyOwner {\nfeeRecipient = newRecipient ;\nemit SetFeeRecipient ( newRecipient );\n}",
+            "link": null,
+            "description": "InSatoshiVM Bridges , there is a privileged owneraccount that plays a critical role in governing and\nregulating the system-wide operations (e.g., conﬁgure various parameters, pause/unpause bridges,\nand execute privileged operations). It also has the privilege to control or govern the ﬂow of assets\nmanaged by this protocol. Our analysis shows that the privileged account needs to be scrutinized.\nIn the following, we examine the privileged account and the related privileged accesses in current\ncontracts.\n13/17 PeckShield Audit Report #: 2024-081Conﬁdential\nListing 3.3: Example Privileged Functions in BTCBridge\nNote that if the privileged owneraccount is a plain EOA account, this may be worrisome and pose\ncounter-party risk to the exchange users. A multi-sig account could greatly alleviate this concern,\nthough it is still far from perfect. Speciﬁcally, a better approach is to eliminate the administration key\nconcern by transferring the role to a community-governed DAO. In the meantime, a timelock-based\nmechanism can also be considered as mitigation.",
+            "severity": "Medium",
+            "tag": "Security Features [4]",
+            "recommendation": "Recommendation Promptly transfer the privileged account to the intended DAO-like governance\ncontract. All changed to privileged operations may need to be mediated with necessary timelocks.\nEventually, activate the normal on-chain community-based governance life-cycle and ensure the in-\ntended trustless nature and high-quality distributed governance.",
+            "status": "StatusThis issue has been mitigated as the team makes use of a multisig to act as the privileged"
+        }
+    ]
+}

@@ -1,0 +1,47 @@
+{
+    "audit_report_name": "",
+    "project_vuln_github": "",
+    "project_fixed_github": "",
+    "findings": [
+        {
+            "title": "Missing Lock Amount Validation in initialize_locker",
+            "code": "pub fn initialize_locker (\nctx : Context < InitializeLocker >,\n_nonce_timestamp : u64 ,\nowner : Pubkey ,\ntge_or_unlock_date : u64 ,\ncycle : u32 ,\ntge_bps : u16 ,\ncycle_bps : u16 ,\namount : u64 ,\ntitle : String ,\n) -> Result <() > {\nrequire! ( amount > 0, ErrorCode :: InvalidLockAmount );\nlet lock_date = Clock :: get () ?. unix_timestamp as u64 ;\nrequire! ( tge_or_unlock_date > lock_date , ErrorCode :: InvalidUnlockDate );\n\nif tge_bps > 0 || cycle_bps > 0 || cycle > 0 {\nrequire! (\n( tge_bps > 0 && tge_bps < BPS_DENOMINATOR )\n&& ( cycle_bps > 0 && cycle_bps < BPS_DENOMINATOR )\n&& ( tge_bps + cycle_bps <= BPS_DENOMINATOR ),\nErrorCode :: InvalidBps\n);\nrequire! ( cycle > 0, ErrorCode :: InvalidCycle );\n}\n\nrequire! ( title . len () < TITLE_LENGTH . into () , ErrorCode :: InvalidTitle );\n\nif ctx . accounts . locker_manager . lock_fee != 0 {\ntransfer_sol (\n& ctx . accounts . signer ,\n& ctx . accounts . fee_receiver ,\n& ctx . accounts . system_program ,\nctx . accounts . locker_manager . lock_fee ,\n)?;\n}\n...\n}",
+            "link": null,
+            "description": "PinkLock Solana allows users to create a locker via the initialize_locker() function. The SPLtoken\namount to be locked should be transfered from the user’s account. Therefore, the quantity in the\nuser’s account should be greater than the intended lock quantity.\nIn the following, we show the related code snippet of the initialize_locker() routine. Our\nanalysis shows that the intended validation is missing.\n11/17 PeckShield Audit Report #: 2024-108Public\nListing 3.1: initialize_locker::initialize_locker()",
+            "severity": "Low",
+            "tag": "Business Logic [6]",
+            "recommendation": "Recommendation Validate the input amount in the above initialize_locker() routine.",
+            "status": "Status This issue has been confirmed."
+        },
+        {
+            "title": "Lack of Account Check in EditLocker",
+            "code": "pub struct EditLocker <’info > {\n#[ account (mut )]\npub locker : Box < Account <’info , Locker >>,\n\n#[ account (\nconstraint = mint . key () == locker .mint ,\ntoken :: token_program = token_program ,\n)]\npub mint : Box < InterfaceAccount <’info , Mint >>,\n\n#[ account (mut , constraint = locker_vault .key () == locker . vault )]\npub locker_vault : Box < InterfaceAccount <’info , TokenAccount >>,\n\n#[ account (\nmut ,\nconstraint = locker_vault . key () == locker . vault && locker_vault . mint == locker .\ntoken :: token_program = token_program ,\n)]\npub user_token_account : Box < InterfaceAccount <’info , TokenAccount >>,\n...\n}",
+            "link": null,
+            "description": "By design, PinkLock Solana allows the lockerowner to modify the associated locker information,\nincluding the amount. When the locked amount is increased, there is a need to transfer additional\nfunds from the user’s account to the vault. While examining the topup logic, we notice the associated\nimplementation can be improved.\nIn the following, we show the code snippet of the related EditLocker data structure. The\nuser_token_account is the account passed in by the user, and its mint amount must match the\nmint of the SPLtoken that will be locked, i.e., constraint = user_token_account.mint == mint.key() .\nApparently, this constraint is currently missing.\n12/17 PeckShield Audit Report #: 2024-108Public\nmint ,\nListing 3.2: The edit_locker::EditLocker Structure",
+            "severity": "Medium",
+            "tag": "Business Logic [6]",
+            "recommendation": "Recommendation Add the mintvalidation in the above EditLocker data structure.",
+            "status": "Status The issue has been fixed by this commit: c17f426."
+        },
+        {
+            "title": "Redundant State/Code Removal",
+            "code": "pub struct EditLocker <’info > {\n#[ account (mut )]\npub locker : Box < Account <’info , Locker >>,\n\n#[ account (\nconstraint = mint . key () == locker .mint ,\ntoken :: token_program = token_program ,\n)]\npub mint : Box < InterfaceAccount <’info , Mint >>,\n\n#[ account (mut , constraint = locker_vault .key () == locker . vault )]\npub locker_vault : Box < InterfaceAccount <’info , TokenAccount >>,\n\n#[ account (\nmut ,\nconstraint = locker_vault . key () == locker . vault && locker_vault . mint == locker .\ntoken :: token_program = token_program ,\n)]\npub user_token_account : Box < InterfaceAccount <’info , TokenAccount >>,\n...\n}",
+            "link": null,
+            "description": "As mentioned in Section 3.2, the edit_locker() function is used to modify the locker information.\nThe locker is initialized by saving the corresponding vault, so it is necessary to ensure that the\npassed-in vault matches the one saved in the locker. While examining current implementation, we\nobserve the inclusion of certain unused code or the presence of unnecessary redundancy that can be\nremoved.\nTo elaborate, we show below the definition of the related EditLocker data structure. The vault\nvalidation imposes the same constraint locker_vault.key()== locker.vault) (lines 210and 215) in\n13/17 PeckShield Audit Report #: 2024-108Public\nboth accounts: user_token_account and locker_vault . Apparently, the same constraint has been\nenforced twice and we only need to enforce once.\nmint ,\nListing 3.3: The edit_locker::EditLocker Structure",
+            "severity": "Low",
+            "tag": "Coding Practices [5]",
+            "recommendation": "Recommendation Consider the removal of the redundant code with a simplified, consistent\nimplementation.",
+            "status": "Status The issue has been fixed by this commit: c17f426."
+        },
+        {
+            "title": "Trust Issue of Admin Keys",
+            "code": "pub fn update_locker_manager (\nctx : Context < UpdateLockerManager >,\nlock_fee : u64 ,\nfee_receiver : Pubkey ,\nwhitelist_programs : Vec < Pubkey >,\n) -> Result <() > {\nlet locker_manager = & mut ctx . accounts . locker_manager ;\nlocker_manager . update ( lock_fee , fee_receiver , whitelist_programs )\n}",
+            "link": null,
+            "description": "InPinkLock Solana , there is a privileged account, i.e., locker_manager . This account plays a critical\nrole in governing and regulating the system-wide operations (e.g., set lock fee, whitelist_programs\netc.). Our analysis shows that this privileged account needs to be scrutinized. In the following, we use\nthe update_locker_manager contract as an example and show the representative functions potentially\naffected by the privileges of the adminaccount.\nListing 3.4: update_locker_manager::update_locker_manager()\nWe understand the need of the privileged functions for proper PinkLock Solana operations, but at\nthe same time the extra power to the locker_manager may also be a counter-party risk to the PinkLock\nSolanacontract users. Therefore, we list this concern as an issue here from the audit perspective\nand highly recommend making these privileges explicit or raising necessary awareness among protocol\nusers.",
+            "severity": "Medium",
+            "tag": "Security Features [4]",
+            "recommendation": "Recommendation Make the list of extra privileges granted to PinkLock Solana explicit to\nPinkLock Solana contract users.",
+            "status": "Status This issue has been confirmed."
+        }
+    ]
+}

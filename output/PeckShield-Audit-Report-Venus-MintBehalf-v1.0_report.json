@@ -1,0 +1,37 @@
+{
+    "audit_report_name": "",
+    "project_vuln_github": "",
+    "project_fixed_github": "",
+    "findings": [
+        {
+            "title": "Suggested Address Validity Check",
+            "code": "function mintBehalfFresh ( address payer , address receiver , uint mintAmount ) internal\n/* Fail if mint not allowed */\nuint allowed = comptroller . mintAllowed ( address ( this ), receiver , mintAmount );\nif ( allowed != 0) {\nreturn ( failOpaque ( Error . COMPTROLLER_REJECTION , FailureInfo .\n}\n\n...\n\n}",
+            "link": null,
+            "description": "In the VTokencontract, we notice there is a lack of parameter validity check in the mintBehalfFresh()\nfunction. To elaborate, we show below the related code snippet of this contract. We observe there is\nno address validity check for the second input argument receiver(line 588) inside the mintBehalfFresh\n()function. It may unnecessarily cause the loss of user’s asset if the user accidently sets the receiver\ntoaddress(0) . It is suggested to apply a rigorous address validity check to avoid this speciﬁc case.\nreturns (uint , uint ) {\nMINT_COMPTROLLER_REJECTION , allowed ), 0);\nListing 3.1: VToken::mintBehalfFresh()",
+            "severity": "Low",
+            "tag": "Coding Practices [5]",
+            "recommendation": "Recommendation Validatetheinputaddress receiveratthebeginningofthe mintBehalfFresh()\nfunction.",
+            "status": "StatusThe issue has been addressed by the following commit: 128fc1d."
+        },
+        {
+            "title": "Non ERC20-Compliance Of VToken",
+            "code": "function mintBehalfFresh ( address payer , address receiver , uint mintAmount ) internal\n/* Fail if mint not allowed */\nuint allowed = comptroller . mintAllowed ( address ( this ), receiver , mintAmount );\nif ( allowed != 0) {\nreturn ( failOpaque ( Error . COMPTROLLER_REJECTION , FailureInfo .\n}\n\n...\n\n/* We emit a MintBehalf event , and a Transfer event */\nemit MintBehalf (payer , receiver , vars . actualMintAmount , vars . mintTokens );\nemit Transfer ( address ( this ), receiver , vars . mintTokens );\n\n/* We call the defense hook */\ncomptroller . mintVerify ( address ( this ), receiver , vars . actualMintAmount , vars .\n\nreturn ( uint ( Error . NO_ERROR ), vars . actualMintAmount );\n}",
+            "link": null,
+            "description": "Each asset supported by the Venusprotocol is integrated through a so-called VTokencontract, which\nis an ERC20 compliant representation of balances supplied to the protocol. By minting VTokens,\nusers can earn interest through the VToken’s exchange rate, which increases in value relative to the\nunderlying asset, and further gain the ability to use VTokensas collateral.\nThe implementation of Venus MintBehalf extends the original VTokencontract and allows to mint\nVTokenson behalf of others. It also needs to follow the ERC20 standard. When analyzing this feature,\nwe notice there is an ERC20-compliance issue in its implementation.\nTo elaborate, we show below the related code snippet of this contract. The ERC20 standard\nspeciﬁes that “a token contract which creates new tokens SHOULD trigger a Transfer event with\nthe _fromaddress set to 0x0when tokens are created.” [1] However, current mintBehalfFresh() logic\nemits the Transfer event by specifying the contract itself as the _from. For better ERC20 compliance,\nit is suggested to strictly follow the ERC20 standard.\nreturns (uint , uint ) {\nMINT_COMPTROLLER_REJECTION , allowed ), 0);\nmintTokens );\nListing 3.2: VToken::mintBehalfFresh()\n13/16 PeckShield Audit Report #: 2021-150Public",
+            "severity": "Informational",
+            "tag": "Coding Practices [5]",
+            "recommendation": "Recommendation Revise the VTokenimplementation to ensure its ERC20-compliance.",
+            "status": "StatusThis issue has been conﬁrmed. The team decides to leave it to keep consistency with the"
+        },
+        {
+            "title": "Inconsistency Between Document And Implementation",
+            "code": "function mintBehalfInternal ( address receiver , uint mintAmount ) internal nonReentrant\nuint error = accrueInterest ();\nif ( error != uint ( Error . NO_ERROR )) {\n// accrueInterest emits logs on errors , but we still want to log the fact\nreturn ( fail ( Error ( error ), FailureInfo . MINT_ACCRUE_INTEREST_FAILED ), 0);\n}\n// mintBelahfFresh emits the actual Mint event if successful and logs on errors ,\nreturn mintBehalfFresh (msg .sender , receiver , mintAmount );\n}",
+            "link": null,
+            "description": "In the implementation of MintBehalf feature, we notice there is a misleading comment embedded\namong lines of the mintBehalfInternal() function, which brings unnecessary hurdles to understand\nand/or maintain the software.\nTo elaborate, we show below the related code snippet of this contract. The mintBehalfInternal()\nfunction is used to mint VTokenson behalf of the receiver. But we notice the comment (line 573) is\n“we still want to log the fact that an attempted borrowfailed” when the accrueInterest() function\nreturns an error. It will bring unnecessary hurdles to understand the function as this is related to\nmint, not borrow.\nreturns (uint , uint ) {\nthat an attempted mintBehalf failed\nso we don ’t need to\nListing 3.3: VToken::mintBehalfInternal()",
+            "severity": "Informational",
+            "tag": "Coding Practices [5]",
+            "recommendation": "Recommendation Ensure the consistency between documents (including embedded comments)\nand implementation.",
+            "status": "Status The issue has been addressed by the following commit: 128fc1d."
+        }
+    ]
+}

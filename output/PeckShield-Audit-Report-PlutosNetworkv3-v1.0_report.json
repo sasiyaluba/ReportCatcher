@@ -1,0 +1,37 @@
+{
+    "audit_report_name": "",
+    "project_vuln_github": "",
+    "project_fixed_github": "",
+    "findings": [
+        {
+            "title": "Improper Logic Of VirtualTrade::sell()",
+            "code": "function sell ( string memory name , uint256 amount , uint256 min_rec , address owner )\nasset_info storage asset = all_assets [ name ];\nrequire ( asset .exist , \" invalid asset \");\nrequire ( owner == msg. sender allowed [ owner ][ msg . sender ], \" permission denied \");\nrequire ( asset . position [ owner ] >= amount , \"not enough position \");\nuint256 chip_amount = asset . position [ owner ]. safeMul ( oracle . get_asset_price ( name )\nrequire ( chip_amount >= min_rec , \" Sell sllipage \");\nuint256 before = asset . position [ owner ];\nasset . position [ owner ] = before . safeSub ( amount );\nasset . total_position = asset . total_position . safeSub ( amount );\nasset . invest [ owner ] = asset . invest [ owner ]. safeMul ( asset . position [ owner ]). safeDiv\nTokenInterface ( chip ). generateTokens (owner , chip_amount );\nemit AssetSell (name , owner , chip_amount , amount );\nreturn chip_amount ;\n}",
+            "link": null,
+            "description": "In the Plutos VirtualTrade protocol, the Entrycontract allows the user to deposit the supported\nstable_token and get in return the virtual stablecoin (i.e., chiptoken). Meanwhile, the VirtualTrade\ncontract allows the user to buy the virtual assets with chiptoken and sell the virtual assets to get\nchiptoken. The user can proﬁt from the rise or fall of the virtual assets (The prices of the virtual\nassets vary with the prices of the real assets). In particular, the VirtualTrade::sell() routine allows\nthe user to sell the speciﬁed virtual asset to get chiptoken. While examining its logic, we notice\nthere is an improper implementation that needs to be improved.\nTo elaborate, we show below the related code snippet of the VirtualTrade contract. At the\nbeginning of the sell()routine, the statement (i.e., uint256 chip_amount = asset.position[owner].\nsafeMul(oracle.get_asset_price(name)).safeDiv(1e18) ) (line 67) is executed to calculate the amount\nof the chiptoken that the user can receive by selling the certain amount (speciﬁed by the input\namountparameter) of the virtual asset (speciﬁed by the input nameparameter). However, we notice\nthe asset.position[owner] that saves the user’s total amount of the speciﬁed virtual asset rather\nthan the input amountis incorrectly used in the above calculation, which directly undermines the\nassumption of the design. Given this, we suggest to correct the implementation as below: uint256\nchip_amount = amount.safeMul(oracle.get_asset_price(name)).safeDiv(1e18) (line 67).\npublic returns ( uint256 ){\n11/16 PeckShield Audit Report #: 2022-042Public\n). safeDiv (1 e18);\n( before );\nListing 3.1: VirtualTrade::sell()",
+            "severity": "High",
+            "tag": "Business Logic [4]",
+            "recommendation": "Recommendation Correct the implementation of the sell()routine as above-mentioned.",
+            "status": "Status The issue has been addressed by the following commit: 4da6824."
+        },
+        {
+            "title": "Duplicate Asset Detection and Prevention",
+            "code": "function add_asset ( string memory name , address type_addr , bytes memory call_data )\nall_names . push ( name );\nall_assets [ name ]. exist = true ;\noracle . add_asset (name , type_addr , call_data );\nemit NewAsset (name , type_addr , call_data );\n}",
+            "link": null,
+            "description": "As mentioned in Section 3.1, the VirtualTrade contract allows the user to buy the virtual assets with\nchiptoken and sell the virtual assets to get chiptoken. In current implementation, there are several\nkinds of concurrent virtual assets that can be traded and more can be scheduled for addition (via a\nproper governance procedure or moderated by a privileged account).\nThe addition of a new kind of virtual asset is implemented in add_asset() , whose code logic is\nshownbelow. Itturnsoutitdidnotperformnecessarysanitychecksinpreventinganewkindofvirtual\nasset with a duplicate asset from being added. Though it is a privileged interface (protected with\nthe modiﬁer onlyOwner ), it is still desirable to enforce it at the smart contract code level, eliminating\nthe concern of wrong asset introduction from human omissions.\npublic onlyOwner {\n12/16 PeckShield Audit Report #: 2022-042Public\nListing 3.2: VirtualTrade::add_asset()",
+            "severity": "Low",
+            "tag": "Business Logic [4]",
+            "recommendation": "Recommendation Detect whether the given asset for addition is a duplicate of an existing\nasset. The asset addition is only successful when there is no duplicate.",
+            "status": "Status The issue has been addressed by the following commit: 4da6824."
+        },
+        {
+            "title": "Trust Issue Of Admin Keys",
+            "code": "function remove_asset ( string memory name ) public onlyOwner {\nuint index = index_of ( name );\nall_names [ index ] = all_names [ all_names . length - 1];\n\ndelete all_names [ all_names .length -1];\nall_names . length --;\nall_assets [ name ]. exist = false ;\nemit RemoveAsset ( name );\n}\nfunction add_asset ( string memory name , address type_addr , bytes memory call_data )\nall_names . push ( name );\nall_assets [ name ]. exist = true ;\noracle . add_asset (name , type_addr , call_data );\nemit NewAsset (name , type_addr , call_data );\n}",
+            "link": null,
+            "description": "In the Plutos VirtualTrade protocol, there is a privileged account that plays a critical role in governing\nand regulating the protocol-wide operations (e.g., conﬁgure the supported assets and price oracle).\nIn the following, we show the representative functions potentially aﬀected by the privilege of the\naccount.\npublic onlyOwner {\nListing 3.3: VirtualTrade::remove_asset()&&add_asset()\n13/16 PeckShield Audit Report #: 2022-042Public\nWe emphasize that the privilege assignment may be necessary and consistent with the protocol\ndesign. However, it is worrisome if the privileged account is not governed by a DAO-like structure.\nNote that a compromised privileged account would allow the attacker to modify a number of sensitive\nsystem parameters, which directly undermines the assumption of the Plutos VirtualTrade design.",
+            "severity": "Medium",
+            "tag": "Security Features [3]",
+            "recommendation": "Recommendation Promptly transfer the privileged account to the intended DAO-like governance\ncontract. All changed to privileged operations may need to be mediated with necessary timelocks.\nEventually, activate the normal on-chain community-based governance life-cycle and ensure the in-\ntended trustless nature and high-quality distributed governance.",
+            "status": "Status This issue has been conﬁrmed by the team. The team intends to introduce multi-sig"
+        }
+    ]
+}

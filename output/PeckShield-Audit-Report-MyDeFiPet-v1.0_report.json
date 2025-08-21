@@ -1,0 +1,47 @@
+{
+    "audit_report_name": "",
+    "project_vuln_github": "https://github.com/mydeﬁpet/my-deﬁ-pet.git/commit/5b60634",
+    "project_fixed_github": "https://github.com/mydeﬁpet/my-deﬁ-pet.git/commit/39fbafe",
+    "findings": [
+        {
+            "title": "Inconsistency Between Document and Implementation",
+            "code": "constructor () public KRC20Detailed (\"My DeFi Pet Token \", \" DPET \", 18) {\n\ntotalTokens = 100000000 * 10 ** uint256 ( decimals ());\n_mint ( owner () , totalTokens ); // total supply fixed at 1 billion token\n}",
+            "link": null,
+            "description": "There is a misleading comment embedded among lines of solidity code, which brings unnecessary\nhurdles to understand and/or maintain the software.\nSpeciﬁcally, if we examine the DPETToken::constructor() routine, the accompanying comment\nindicates that “ total supply fixed at 1 billion token ”. However, the implemented logic (line 654)\nindicates that the maximum total supply, i.e., totalTokens , is actually 100 million , not 1 billion .\nListing 3.1: DPETToken::constructor()",
+            "severity": "Low",
+            "tag": "Coding Practices [4]",
+            "recommendation": "Recommendation Ensuretheconsistencybetweendocuments(includingembeddedcomments)\nand implementation.",
+            "status": "Status The issue has been ﬁxed by this commit: 39fbafe."
+        },
+        {
+            "title": "Consistency Between Pet-Transferring Logic",
+            "code": "function transfer (\naddress _to ,\nuint256 _tokenId\n)\nexternal\nwhenNotPaused\n{\nrequire ( _to != address (0) );\nrequire ( _to != address ( this ));\nrequire ( _to != address ( saleAuction ));\nrequire ( _to != address ( siringAuction ));\nrequire ( _owns ( msg. sender , _tokenId ));\n_transfer ( msg . sender , _to , _tokenId );\n}\nfunction transferFrom (\naddress _from ,\naddress _to ,\nuint256 _tokenId\n)\nexternal\nwhenNotPaused\n{\nrequire ( _to != address (0) );\nrequire ( _to != address ( this ));\nrequire ( _approvedFor ( msg . sender , _tokenId ));\nrequire ( _owns (_from , _tokenId ));\n_transfer (_from , _to , _tokenId );\n}",
+            "link": null,
+            "description": "My DeFi Pet is a virtual pet game where each pet is internally represented as an NFTtoken. The NFT\nrepresentation greatly facilitates a number of gaming activities such as collecting, breeding, evolving,\nbattling with, and trading/socialising for pets. While examining the pet-transferring logic, we notice\naninconsistencybetween transfer() and transferFrom() ,thetwomainapproachesforpet-transferring\nfrom the current owner to another.\nListing 3.2: PetOwnership::transfer()\n12/17 PeckShield Audit Report #: 2021-214Public\nListing 3.3: PetOwnership::transferFrom()\nTo elaborate, we show above these two routines. It comes to our attention that the ﬁrst routine\nhas additional requirements before the pet-transfer can be permitted. Speciﬁcally, it requires the\nrecipient cannot be saleAuction (line 353) or siringAuction (line 354). For consistency, there is a\nneed for the second routine to have the set of requirements.",
+            "severity": "Low",
+            "tag": "Coding Practices [4]",
+            "recommendation": "Recommendation Be consistent between the above two functions transfer() and transferFrom\n()for pet-ownership transfer.",
+            "status": "Status The issue has been ﬁxed by this commit: 39fbafe."
+        },
+        {
+            "title": "Improved Gas Eﬃciency in giveBirth()",
+            "code": "function giveBirth ( uint256 _matronId )\nexternal\nwhenNotPaused\nreturns ( uint256 )\n{\nPet storage matron = pets [ _matronId ];\n\n// Check that the matron is a valid pet .\nrequire ( matron . birthTime != 0, \" Invalid pet \");\n\nrequire ( _isReadyToGiveBirth ( matron ), \" Not ready birth \");\n\nuint256 sireId = matron . siringWithId ;\nPet storage sire = pets [ sireId ];\n\nuint16 parentGen = matron . generation ;\nif ( sire . generation > matron . generation ) {\nparentGen = sire . generation ;\n}\n\nuint256 childGenes = IGeneScience ( geneScience ). mixGenes ( matron .genes , sire .genes\n\naddress owner = PetIndexToOwner [ _matronId ];\nuint256 petId = _createPet ( _matronId , matron . siringWithId , parentGen + 1,\n\ndelete matron . siringWithId ;\n\npregnantpets --;\n\nreturn petId ;\n}",
+            "link": null,
+            "description": "As mentioned in Section 3.2, the virtual pet game has a number of gaming activities. In particular,\neach virtual pet can be collected, bred, evolved, traded, and even battled with. In the process of\nexamining its birth, we notice the current implementation can be improved for gas eﬃciency.\nSpeciﬁcally, we show below the related giveBirth() function. This function allows a pregnant pet\nto give birth. It comes to our attention that the current implementation may unnecessarily read the\nsame storage multiple times, which can be optimized to read only once. In particular, the storage\nstate matron.siringWithId (lines 669and680) contains the ID of the sire pet for the given matron\nthat is pregnant. To avoid repeated storage access from the same location, we can simply replace\nthe second access with the internal variable sireId, which is populated during the ﬁrst read.\n13/17 PeckShield Audit Report #: 2021-214Public\n, matron . cooldownEndBlock - 1);\nchildGenes , owner );\nListing 3.4: PetBreeding::giveBirth()",
+            "severity": "Informational",
+            "tag": "Coding Practices [4]",
+            "recommendation": "Recommendation Reduce unnecessary repeated storage reads from the same location.",
+            "status": "Status The issue has been ﬁxed by this commit: 39fbafe."
+        },
+        {
+            "title": "Trust Issue of Admin Keys",
+            "code": "// Below emergency functions will be never used in normal situations .\n// These function is only prepared for emergency case such as smart contract hacking\n// Withdrawn fund by these function cannot belong to any operators or owners .\n// Withdrawn fund should be distributed to individual accounts having original\n\nfunction emergencyWithdrawalDPETToken ( uint256 _amount ) public onlyOwner {\nrequire ( IKRC20 ( DPET_ADDRESS ). transfer ( msg. sender , _amount ));\n}",
+            "link": null,
+            "description": "In the My DeFi Pet game, there is a privileged owneraccount that plays a critical role in governing and\nregulating the system-wide operations (e.g., parameter setting and token adjustment). It also has the\nprivilege to control or govern the ﬂow of assets managed by this protocol. Our analysis shows that\nthe privileged account needs to be scrutinized. In the following, we examine the privileged account\nand their related privileged accesses in current contracts.\n14/17 PeckShield Audit Report #: 2021-214Public\nTo elaborate, we show below the emergencyWithdrawalDPETToken() routine in the Stakingcontract.\nThis routine allows the owneraccount to withdraw all staked DPETtokens from the staking contract.\nAlso, notice that the two DPETtoken contracts have the special ownerto possibly mint previously\nburned tokens back into circulation. Moreover, the current owneris able to mint unlimited pets at\nhis/her discretion.\nVulnerability or smart contract abolishment\nownership of withdrawn fund .\nListing 3.5: Staking::emergencyWithdrawalDPETToken()\nIf the privileged owneraccount is a plain EOA account, this may be worrisome and pose counter-\nparty risk to current game players. A plan needs to be in place to migrate it under community\ngovernance. Note that a multi-sig account could greatly alleviate this concern, though it is still\nfar from perfect. Speciﬁcally, a better approach is to eliminate the administration key concern by\ntransferring the role to a community-governed DAO. In the meantime, a timelock-based mechanism\ncan also be considered as mitigation.",
+            "severity": "Medium",
+            "tag": "Security Features [3]",
+            "recommendation": "Recommendation Promptly transfer the privileged account to the intended DAO-like governance\ncontract. All changed to privileged operations may need to be mediated with necessary timelocks.\nEventually, activate the normal on-chain community-based governance life-cycle and ensure the in-\ntended trustless nature and high-quality distributed governance.",
+            "status": "Status The issue has been ﬁxed by this commit: 39fbafe."
+        }
+    ]
+}

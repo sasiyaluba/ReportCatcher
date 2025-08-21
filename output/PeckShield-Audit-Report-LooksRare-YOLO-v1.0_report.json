@@ -1,0 +1,47 @@
+{
+    "audit_report_name": "",
+    "project_vuln_github": "https://github.com/LooksRare/contracts-yolo.git/commit/17c23c1",
+    "project_fixed_github": "https://github.com/LooksRare/contracts-yolo.git/commit/cb9d01e",
+    "findings": [
+        {
+            "title": "Inconsistent TokenType Enum Between YOLO And",
+            "code": "interface IYolo {\nenum RoundStatus {\nNone ,\nOpen ,\nDrawing ,\nDrawn ,\nCancelled\n}\n\nenum TokenType {\nERC721 ,\nETH ,\nERC20\n}\n...\n}\nenum TokenType {\nERC20 ,\nERC721 ,\nERC1155\n}",
+            "link": null,
+            "description": "Each YOLOhas a cutoﬀ time and users need to participate before the cutoﬀ time. In particular, it\nallows users to deposit their ETH/ERC-20/ERC-721 to receive entries for the current open round. In the\nprocess of analyzing the deposit logic, we notice the current implementation has an inconsistency\nthat needs to be resolved.\nIn the following, we show the deﬁnitions of the TokenType enum in YOLOand TransferManager .\nWhile they may be observed as two diﬀerent enum types, the use of the same name indicates the\npresent of possible inconsistency. This inconsistency may unnecessarily introduce confusion and is\nbetter resolved.\n11/18 PeckShield Audit Report #: 2023-167Public\nListing 3.1: The TokenType Enum in IYolo\nListing 3.2: The TokenType Enum in TransferManager",
+            "severity": "Low",
+            "tag": "Coding Practices [5]",
+            "recommendation": "Recommendation Revise the above TokenType enum to ensure they are consistent in both YOLO\nand TransferManager",
+            "status": "Status The issue has been ﬁxed by this commit: 74021f5."
+        },
+        {
+            "title": "Revisited YOLO Cancellation Logic",
+            "code": "function _deposit ( uint256 roundId , DepositCalldata [] calldata deposits ) private {\nRound storage round = rounds [ roundId ];\nif ( round . status != RoundStatus . Open block . timestamp > round . cutoffTime ) {\nrevert InvalidStatus ();\n}\n\nuint256 userDepositCount = depositCount [ roundId ][ msg. sender ];\nif ( userDepositCount == 0) {\nunchecked {\n++ round . numberOfParticipants ;\n}\n}\n...\n}\nfunction _cancel ( uint256 roundId ) private {\nRound storage round = rounds [ roundId ];\n\n_validateRoundStatus (round , RoundStatus . Open );\n\nif ( block . timestamp < round . cutoffTime ) {\nrevert CutoffTimeNotReached ();\n}\n\nif ( round . numberOfParticipants > 1) {\nrevert RoundCannotBeClosed ();\n}\n...\n}",
+            "link": null,
+            "description": "By design, each YOLOround has diﬀerent states in its lifecycle. While examining the state-transition\nlogic, we notice the use of a speciﬁc cutoﬀ time. In particular, users need to participate before the\ncutoﬀ time and if there is no enough participating users before the cutoﬀ time, the current round\nmay be cancelled.\nIn the following, we show below the use of the cutoﬀ time in two related routines, i.e., _deposit()\nand _cancel() . It comes to our attention that the deposit is allowed no later than the cutoﬀ time\n(line 726) while the cancellation needs to be no earlier than the cutoﬀ time (line 924). With that,\nwe suggest to ensure no conﬂict regarding the cutoﬀ time. In other words, we suggest to ensure the\ncancellation can only occur after the cutoﬀ time.\n12/18 PeckShield Audit Report #: 2023-167Public\nListing 3.3: Yolo::_deposit()\nListing 3.4: Yolo::_cancel()",
+            "severity": "Low",
+            "tag": "Business Logic [6]",
+            "recommendation": "Recommendation Ensure the use of the cutoﬀ time has no conﬂict in terms of the deposit\nand cancellation.",
+            "status": "Status The issue has been ﬁxed by this commit: 96dd7b2."
+        },
+        {
+            "title": "Possible Miscalculation of Owned Protocol Fee",
+            "code": "function getClaimPrizesPaymentRequired (\nClaimPrizesCalldata [] calldata claimPrizesCalldata\n) external view returns ( uint256 protocolFeeOwed ) {\nuint256 ethAmount ;\n\nfor ( uint256 i; i < claimPrizesCalldata . length ; ) {\nClaimPrizesCalldata calldata perRoundClaimPrizesCalldata =\nRound storage round = rounds [ perRoundClaimPrizesCalldata . roundId ];\n\n_validateRoundStatus (round , RoundStatus . Drawn );\n\nuint256 [] calldata prizeIndices = perRoundClaimPrizesCalldata . prizeIndices ;\nuint256 numberOfPrizes = prizeIndices . length ;\nuint256 prizesCount = round . deposits . length ;\n\nfor ( uint256 j; j < numberOfPrizes ; ) {\nuint256 index = prizeIndices [j];\nif ( index >= prizesCount ) {\nrevert InvalidIndex ();\n}\n\nDeposit storage prize = round . deposits [ index ];\nif ( prize . tokenType == TokenType .ETH ) {\nethAmount += prize . tokenAmount ;\n}\n\nunchecked {\n++j;\n}\n}\n\nprotocolFeeOwed += round . protocolFeeOwed ;\n\nunchecked {\n++i;\n}\n}\n\nif ( protocolFeeOwed < ethAmount ) {\nprotocolFeeOwed = 0;\n} else {\nunchecked {\nprotocolFeeOwed -= ethAmount ;\n}\n}\n}",
+            "link": null,
+            "description": "The YOLOprotocol supports a number of token types to deposit, including ERC20,ERC721, and ETH.\nAnd the protocol will charge certain fee for each successful draw of an open round. The owned\n13/18 PeckShield Audit Report #: 2023-167Public\nprotocol fee is calculated in a helper routine, which has an implicit assumption. And there is a need\nfor improved clariﬁcation regarding the implicit assumption.\nTo elaborate, we show below this helper routine getClaimPrizesPaymentRequired() , which has a\nrather straightforward logic in computing the required payment to claim the prizes. However, our\nanalysis shows this routine does not validate whether the given arguments have any duplicate rounds\nor prize indexes. As a result, the calculated payment amount may be miscalculated when there is a\nduplicate round (or prize index). Fortunately, this routine has a very speciﬁc purpose and is deﬁned\nas a view-only routine. With that, we can consider it has an implicit assumption that the given\narguments do not have any duplicate rounds or prize indexs. With that, we strongly suggest to make\nthe implicit assumption explicit with additional NatSpeccomment as part of the function summary.\nclaimPrizesCalldata [i];\n14/18 PeckShield Audit Report #: 2023-167Public\nListing 3.5: YOLO::getClaimPrizesPaymentRequired()",
+            "severity": "Low",
+            "tag": "Business Logic [6]",
+            "recommendation": "Recommendation Add additional comment to the above routine to document the implicit\nassumption without any duplicate rounds/prize indexes.",
+            "status": "Status The issue has been ﬁxed by this commit: db4d00d."
+        },
+        {
+            "title": "Trust Issue of Admin Keys",
+            "code": "function updateProtocolFeeRecipient ( address _protocolFeeRecipient ) external {\n_validateIsOwner ();\n_updateProtocolFeeRecipient ( _protocolFeeRecipient );\n}\n\n/**\n* @inheritdoc IYolo\n*/\nfunction updateProtocolFeeBp ( uint16 _protocolFeeBp ) external {\n_validateIsOwner ();\n_updateProtocolFeeBp ( _protocolFeeBp );\n}\n\n/**\n* @inheritdoc IYolo\n*/\nfunction updateMaximumNumberOfDepositsPerRound ( uint40\n_validateIsOwner ();\n_updateMaximumNumberOfDepositsPerRound ( _maximumNumberOfDepositsPerRound );\n}\n\n/**\n* @inheritdoc IYolo\n*/\nfunction updateMaximumNumberOfParticipantsPerRound ( uint40\n_validateIsOwner ();\n_updateMaximumNumberOfParticipantsPerRound ( _maximumNumberOfParticipantsPerRound )\n}\n\n/**\n* @inheritdoc IYolo\n*/\nfunction updateReservoirOracle ( address _reservoirOracle ) external {\n_validateIsOwner ();\n_updateReservoirOracle ( _reservoirOracle );\n}\n\n/**\n* @inheritdoc IYolo\n*/\nfunction updateERC20Oracle ( address _erc20Oracle ) external {\n_validateIsOwner ();\n_updateERC20Oracle ( _erc20Oracle );\n}",
+            "link": null,
+            "description": "In the YOLOprotocol, there is a privileged owneraccount that plays a critical role in governing and\nregulating the protocol-wide operations (e.g., conﬁgure various system parameters, collect protocol\nfees, and pause/resume protocols). In the following, we show the representative functions potentially\naﬀected by the privilege of the account.\n15/18 PeckShield Audit Report #: 2023-167Public\n_maximumNumberOfDepositsPerRound ) external {\n_maximumNumberOfParticipantsPerRound ) external {\n;\nListing 3.6: Example Privileged Operations in YOLO\nWe emphasize that the privilege assignment may be necessary and consistent with the protocol\ndesign. However, it would be better if the privileged account is governed by a DAO-like structure.\nNote that a compromised account would allow the attacker to modify a number of sensitive system\nparameters, which directly undermines the assumption of the protocol design.",
+            "severity": "Low",
+            "tag": "Security Features [4]",
+            "recommendation": "Recommendation Promptly transfer the privileged account to the intended DAO-like governance\ncontract. All changed to privileged operations may need to be mediated with necessary timelocks.\nEventually, activate the normal on-chain community-based governance life-cycle and ensure the in-\ntended trustless nature and high-quality distributed governance.",
+            "status": "Status The issue has been conﬁrmed by the team. The team intends to manage the admin"
+        }
+    ]
+}

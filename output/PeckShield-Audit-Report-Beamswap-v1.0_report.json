@@ -1,0 +1,47 @@
+{
+    "audit_report_name": "",
+    "project_vuln_github": "https://github.com/BeamSwap/beamswap-stableamm.git/commit/32697ca",
+    "project_fixed_github": "",
+    "findings": [
+        {
+            "title": "Meaningful Events For Important State Changes",
+            "code": "/**\n* @notice withdraw all admin fees to a given address\n* @param self Swap struct to withdraw fees from\n* @param to Address to send the fees to\n*/\nfunction withdrawAdminFees ( Swap storage self , address to) external {\nIERC20 [] memory pooledTokens = self . pooledTokens ;\nfor ( uint256 i = 0; i < pooledTokens . length ; i ++) {\nIERC20 token = pooledTokens [i];\nuint256 balance =\ntoken . balanceOf ( address ( this )). sub ( self . balances [i]);\nif ( balance != 0) {\ntoken . safeTransfer (to , balance );\n}\n}\n}",
+            "link": null,
+            "description": "InEthereum, the eventis an indispensable part of a contract and is mainly used to record a variety\nof runtime dynamics. In particular, when an eventis emitted, it stores the arguments passed in\ntransaction logs and these logs are made accessible to external analytics and reporting tools. Events\ncan be emitted in a number of scenarios. One particular case is when system-wide parameters or\nsettings are being changed. Another case is when tokens are being minted, transferred, or burned.\nIn the following, we use the withdrawAdminFees() routine as an example. This routine is designed\nfor the ownerto withdraw all admin fees from the current pool to a given address. While examining\nthe implementation of this routine, we notice when the withdrawAdminFees() is being called, there is\nno corresponding event being emitted to reflect the occurrence of withdrawAdminFees() .\n11/18 PeckShield Audit Report #: 2022-204Public\nListing 3.1: SwapUtils::withdrawAdminFees()",
+            "severity": "Informational",
+            "tag": "Coding Practices [5]",
+            "recommendation": "Recommendation Properly emit the related event when the above-mentioned function is being\ninvoked.",
+            "status": "Status The issue has been fixed by this commit: 2b333f1."
+        },
+        {
+            "title": "Redundant State/Code Removal",
+            "code": "event TokenSwap (\naddress indexed buyer ,\nuint256 tokensSold ,\nuint256 tokensBought ,\nuint128 s o l d I d ,\nuint128 boughtId\n) ;\nevent A d d L i q u i d i t y (\naddress indexed p r o v i d e r ,\nuint256 [ ] tokenAmounts ,\nuint256 [ ] f e e s ,\nuint256 i n v a r i a n t ,\nuint256 lpTokenSupply\n) ;\nevent RemoveLiquidity (\naddress indexed p r o v i d e r ,\nuint256 [ ] tokenAmounts ,\nuint256 lpTokenSupply\n) ;\nevent RemoveLiquidityOne (\naddress indexed p r o v i d e r ,\nuint256 lpTokenAmount ,\nuint256 lpTokenSupply ,\nuint256 boughtId ,\nuint256 tokensBought\n) ;\nevent RemoveLiquidityImbalance (\naddress indexed p r o v i d e r ,\nuint256 [ ] tokenAmounts ,\nuint256 [ ] f e e s ,\nuint256 i n v a r i a n t ,\nuint256 lpTokenSupply\n) ;\nevent NewAdminFee ( uint256 newAdminFee ) ;\nevent NewSwapFee ( uint256 newSwapFee ) ;\nevent RampA(\nuint256 oldA ,\nuint256 newA ,\nuint256 i n i t i a l T i m e ,\nuint256 futureTime\n) ;\nevent StopRampA ( uint256 currentA , uint256 time ) ;",
+            "link": null,
+            "description": "The Beamswap contracts makes good use of a number of reference contracts, such as SafeERC20 ,\nSafeMath,SwapUtils , and AmplificationUtils , to facilitate its code implementation and organization.\nFor example, the Swapsmart contract has so far imported at least seven reference contracts. However,\nwe observe the inclusion of certain unused code or the presence of unnecessary redundancies that\ncan be safely removed.\nFor example, if we examine closely the Swapcontract. It defines the TokenSwap ,AddLiquidity ,\nRemoveLiquidity ,RemoveLiquidityOne ,RemoveLiquidityImbalance ,NewAdminFee ,NewSwapFee ,RampA, and\nStopRampA events. These events are also defined either in SwapUtils orAmplificationUtils . With that,\nthey could be removed from the Swapcontract.\n12/18 PeckShield Audit Report #: 2022-204Public\nListing 3.2: Swap.sol",
+            "severity": "Informational",
+            "tag": "Coding Practices [5]",
+            "recommendation": "Recommendation Consider the removal of the redundant code with a simplified, consistent\nimplementation.",
+            "status": "Status This issue has been confirmed."
+        },
+        {
+            "title": "Trust Issue Of Admin Keys",
+            "code": "/**\n* @notice Withdraw all admin fees to the contract owner\n*/\nfunction withdrawAdminFees () external onlyOwner {\nswapStorage . withdrawAdminFees ( owner ());\n}\n\n/**\n* @notice Update the admin fee . Admin fee takes portion of the swap fee .\n* @param newAdminFee new admin fee to be applied on future transactions\n*/\nfunction setAdminFee ( uint256 newAdminFee ) external onlyOwner {\nswapStorage . setAdminFee ( newAdminFee );\n}\n\n/**\n* @notice Update the swap fee to be applied on swaps\n* @param newSwapFee new swap fee to be applied on future transactions\n*/\nfunction setSwapFee ( uint256 newSwapFee ) external onlyOwner {\nswapStorage . setSwapFee ( newSwapFee );\n}\n\n/**\n* @notice Start ramping up or down A parameter towards given futureA and futureTime\n* Checks if the change is too rapid , and commits the new A value only when it falls\n* the limit range .\n* @param futureA the new A to ramp towards\n* @param futureTime timestamp when the new A should be reached\n*/\nfunction rampA ( uint256 futureA , uint256 futureTime ) external onlyOwner {\nswapStorage . rampA ( futureA , futureTime );\n}\n\n/**\n* @notice Stop ramping A immediately . Reverts if ramp A is already stopped .\n*/\nfunction stopRampA () external onlyOwner {\nswapStorage . stopRampA ();\n}",
+            "link": null,
+            "description": "In the Beamswap contracts implementation, there is a privileged owneraccount that plays a critical role\ningoverningandregulatingtheprotocol-wideoperations. Inthefollowing, weshowtherepresentative\nfunctions potentially affected by the privileged owner.\nTo elaborate, we show below the code snippet of the privileged functions in the Swapcontract,\nwhich give right to the ownerto withdraw admin fees to the given account, set new admin/swap fee\nrates, and ramp Aparameter, etc.\nunder\n14/18 PeckShield Audit Report #: 2022-204Public\nListing 3.3: Swap.sol\nWe understand the need of the privileged functions for contract maintenance, but at the same\ntime the extra power to the owner may also be a counter-party risk to the protocol users. It is\nworrisome if the privileged owneraccount is a plain EOA account. Note that a multi-sig account\ncould greatly alleviate this concern, though it is still far from perfect. Specifically, a better approach\nis to eliminate the administration key concern by transferring the role to a community-governed DAO.",
+            "severity": "Medium",
+            "tag": "Security Features [4]",
+            "recommendation": "Recommendation Promptly transfer the privileged account to the intended DAO-like governance\ncontract. All changed to privileged operations may need to be mediated with necessary timelocks.\nEventually, activate the normal on-chain community-based governance life-cycle and ensure the in-\ntended trustless nature and high-quality distributed governance.",
+            "status": "Status This issue has been mitigated as the team confirms that multi-sig will be adopted for"
+        },
+        {
+            "title": "Inconsistency Between Document and Implementation",
+            "code": "/**\n* @notice Calculate the dy , the amount of selected token that user receives and\n* the fee of withdrawing in one token\n* @param tokenAmount the amount to withdraw in the pool ’s precision\n* @param tokenIndex which token will be withdrawn\n* @param self Swap struct to read from\n* @return the amount of token user will receive\n*/\nfunction calculateWithdrawOneToken (\nSwap storage self ,\nuint256 tokenAmount ,\nuint8 tokenIndex\n) external view returns ( uint256 ) {\n( uint256 availableTokenAmount , ) =\n_calculateWithdrawOneToken (\nself ,\ntokenAmount ,\ntokenIndex ,\nself . lpToken . totalSupply ()\n);\nreturn availableTokenAmount ;\n}",
+            "link": null,
+            "description": "Thereareafewmisleadingcommentsembeddedamonglinesofsoliditycode, whichbringunnecessary\nhurdles to understand and/or maintain the protocol implementation.\nAn example comment can be found at line 135ofSwapUtils::calculateWithdrawOneToken() . The\npreceding function summary indicates that the input tokenAmount parameter is \"the amount to with-\ndraw in the pool’s precision\" . However, the implementation logic indicates it is \"the amount of the\nlp token to burn\" .\n15/18 PeckShield Audit Report #: 2022-204Public\nListing 3.4: SwapUtils::calculateWithdrawOneToken()\nAlso, there is another inconsistency at line 188ofSwapUtils::calculateWithdrawOneTokenDY() .",
+            "severity": "Informational",
+            "tag": "Coding Practices [5]",
+            "recommendation": "Recommendation Ensuretheconsistencybetweendocuments(includingembeddedcomments)\nand implementation.",
+            "status": "Status This issue has been confirmed."
+        }
+    ]
+}

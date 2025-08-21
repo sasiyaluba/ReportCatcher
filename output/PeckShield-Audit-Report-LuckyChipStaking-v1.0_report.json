@@ -1,0 +1,37 @@
+{
+    "audit_report_name": "",
+    "project_vuln_github": "",
+    "project_fixed_github": "",
+    "findings": [
+        {
+            "title": "Timely massUpdatePools During Pool Multiplier Changes",
+            "code": "function updateMultiplier ( uint256 multiplierNumber ) public onlyOwner {\nBONUS_MULTIPLIER = multiplierNumber ;\n}",
+            "link": null,
+            "description": "The LuckyChip Staking protocol has a BetMining contract that provides incentive mechanisms that\nreward the staking of supported assets. The rewards are carried out by designating a number of stak-\ning pools into which supported assets can be staked. And staking users are rewarded in proportional\nto their share of LP tokens in the reward pool.\nThe multiplier of supported pools can be dynamically adjusted via updateMultiplier() . When\nanalyzingthepoolmultiplierupdateroutine updateMultiplier() , wenoticetheneedoftimelyinvoking\nmassUpdatePools() to update the reward distribution before the new pool weight becomes eﬀective.\nListing 3.1: BetMining::updateMultiplier()\nIf the call to massUpdatePools() is not immediately invoked before updating the pool multiplier,\ncertain situations may be crafted to create an unfair reward distribution. Fortunately, this interface\nis restricted to the owner (via the onlyOwner modiﬁer), which greatly alleviates the concern.",
+            "severity": "Low",
+            "tag": "Business Logic [4]",
+            "recommendation": "Recommendation Timely invoke massUpdatePools() when any pool’s multiplier has been up-\ndated.",
+            "status": "Status This issue has been ﬁxed in the commit: 37a34d5."
+        },
+        {
+            "title": "Sandwiched updatePower() For Higher Quantity",
+            "code": "function updatePower ( address account ) public override {\nrequire ( account != address (0) , \" LuckyPower : account is zero address \");\nfor ( uint256 i = 0; i < bonusInfo . length ; i ++) {\nBonusInfo storage bonus = bonusInfo [i];\nif( bonus . token != address ( lcToken )){\noracle . update ( bonus .token , address ( lcToken ));\n}\n}\nUserInfo storage user = userInfo [ account ];\naddPendingRewards ( account );\nuint256 tmpQuantity = user . quantity ;\nuint256 newQuantity = 0;\nif( address ( masterChef ) != address (0) && address ( oracle ) != address (0) ){\n( address [] memory tokens , uint256 [] memory amounts , uint256 [] memory\nuint256 tmpLpQuantity = 0;\nuint256 tmpBankerQuantity = 0;\nuint256 tmpValue = 0;\nfor ( uint256 i = 0; i < poolLength ; i ++) {\nif( amounts [i] > 0){\nif( EnumerableSet . contains ( _lpTokens , tokens [i])){\ntmpValue = oracle . getLpTokenValue ( tokens [i], amounts [i]);\ntmpLpQuantity = tmpLpQuantity . add ( tmpValue . mul ( lpPercent ). div (\nnewQuantity = newQuantity . add ( tmpValue . mul( lpPercent ). div (\n} else if( EnumerableSet . contains ( _diceTokens , tokens [i])){\ntmpValue = oracle . getDiceTokenValue ( tokens [i], amounts [i]);\ntmpBankerQuantity = tmpBankerQuantity . add ( tmpValue ).add (\nnewQuantity = newQuantity . add ( tmpValue ).add ( pendingLcAmounts [i])\n}\n}\n}\nuser . lpQuantity = tmpLpQuantity ;\nuser . bankerQuantity = tmpBankerQuantity ;\nif( devPending > 0){\nnewQuantity = newQuantity . add ( devPending );\n}\n} else {\nuser . bankerQuantity = 0;\nuser . lpQuantity = 0;\n}\n...",
+            "link": null,
+            "description": "The LuckyChip Staking protocol has a LuckyPower contract that provides an incentive mechanism\nthat rewards the unclaimed rewards from other farming pools. The reward is calculated as 100%\nx \"Unclaimed LC\"+ 50% x \"staked LC\" , where \"Unclaimed LC\" is the LCtokens earned from Farming\nand Bet Mining but not been claimed yet, \"Staked LC\" is the LCtokens staked in Liquidity Pool or\nDice Table Banker .\nOur analysis shows the current incentive mechanism logic of providing rewards based on amount\nof\"staked LC\" could be sandwiched for higher quantity, thus higher rewards. To elaborate, we show\nbelow the related routines for the quantity calculation.\npendingLcAmounts , uint256 devPending , uint256 poolLength ) = masterChef .\ngetLuckyPower ( account );\nPERCENT_DEC )). add ( pendingLcAmounts [i]);\n12/17 PeckShield Audit Report #: 2021-386Public\nPERCENT_DEC )). add ( pendingLcAmounts [i]);\npendingLcAmounts [i]);\n;\nListing 3.2: LuckyPower::updatePower()\nWenoticethe tmpValueiscalculatedby oracle.getLpTokenValue(tokens[i], amounts[i]) (line 205),\nwhere amounts[i] is derived from the staked token amounts from MasterChef . However, a bad actor\ncould stake large amount tokens into the Masterchef before the calling of updateBonus() and getting a\nhigher amounts[i] when calculating the reward from LuckyPower() . Then the bad actor would unstake\nthe large amount of tokens from Masterchef afterwards.",
+            "severity": "Medium",
+            "tag": "Business Logic [4]",
+            "recommendation": "Recommendation Only take pendingLcAmounts from MasterChef into the LuckyPower rewards\ncalculation.",
+            "status": "Status This issue has been ﬁxed in the commit: 37a34d5."
+        },
+        {
+            "title": "Trust Issue of Admin Keys",
+            "code": "// Update the given pool ’s reward token allocation point . Can only be called by the\nfunction set ( uint256 _pid , uint256 _allocPoint ) public onlyOwner validPool ( _pid ) {\nmassUpdatePools ();\n\ntotalAllocPoint = totalAllocPoint . sub ( poolInfo [ _pid ]. allocPoint ).add ( _allocPoint\npoolInfo [ _pid ]. allocPoint = _allocPoint ;\n}",
+            "link": null,
+            "description": "In the LuckyChip Staking protocol, there is a privileged owneraccount that plays a critical role in\ngoverning and regulating the system-wide operations (e.g. parameter setting). It also has the\nprivilege to control or govern the ﬂow of assets managed by this protocol. Our analysis shows that\nthe privileged account needs to be scrutinized. In the following, we examine the privileged account\nand their related privileged accesses in current contracts.\nTo elaborate, we show below the set()routine in the BetMining contract. This routine allows the\nowneraccount to adjust allocPoint , which could result diﬀerent amounts of rewards received by each\npool.\nowner .\n);\nListing 3.3: BetMining::set()\nWe emphasize that the privilege assignments are necessary and required for proper protocol\noperations. However, it is worrisome if the owneris not governed by a DAO-like structure. Note\nthat a multi-sig account could greatly alleviate this concern, though it is still far from perfect.\nSpeciﬁcally, a better approach is to eliminate the administration key concern by transferring the\nrole to a community-governed DAO. In the meantime, a timelock-based mechanism can also be\nconsidered as mitigation.",
+            "severity": "Medium",
+            "tag": "Security Features [3]",
+            "recommendation": "Recommendation Promptly transfer the privileged account to the intended DAO-like governance\ncontract. All changed to privileged operations may need to be mediated with necessary timelocks.\nEventually, activate the normal on-chain community-based governance life-cycle and ensure the in-\ntended trustless nature and high-quality distributed governance.\n14/17 PeckShield Audit Report #: 2021-386Public",
+            "status": "Status This issue has been conﬁrmed by the team. The team clariﬁes that they will transfer"
+        }
+    ]
+}

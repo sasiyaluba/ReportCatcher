@@ -1,0 +1,37 @@
+{
+    "audit_report_name": "",
+    "project_vuln_github": "https://github.com/zkasino/contracts.git/commit/68f9139",
+    "project_fixed_github": "https://github.com/zkasino/contracts.git/commit/a326bce",
+    "findings": [
+        {
+            "title": "Revisited Lottery Prize Donation Logic in Lottery",
+            "code": "function increaseLotteryPrize () external payable {\nif ( msg . value == 0) {\nrevert ();\n}\ngames [ currentGameId ]. winnerPool += msg . value ;\n}",
+            "link": null,
+            "description": "The Lotterycontract allows user donation to increase the lottery prize. In particular, it accepts any\nuser for the donation regardless whether the lottery is stopped, cancelled, or in an error state.\nIn the following, we show the implementation of the related increaseLotteryPrize() routine. It\nsimply validates the given amount and then adds the amount to the winner pool. However, it should\ntake the donation only when the lottery is in the LotteryStatus.OPEN state.\nListing 3.1: Lottery::increaseLotteryPrize()",
+            "severity": "Low",
+            "tag": "Business Logic [6]",
+            "recommendation": "Recommendation Revise the above routine to ensure the donation can only be taken when\nthe lottery is being open.",
+            "status": "Status The issue has been ﬁxed by this commit: a326bce."
+        },
+        {
+            "title": "Improved Ticket Rescue Logic in rescueTicket()",
+            "code": "function rescueTicket ( uint256 ticketIndex ) external nonReentrant {\nif (\n!( currentLotteryStatus == LotteryStatus . ERROR\ncurrentLotteryStatus == LotteryStatus . CANCELED )\n) {\nrevert InvalidLotteryState (\ncurrentLotteryStatus ,\nLotteryStatus . ERROR\n);\n}\n\nTicket memory t = games [ currentGameId ]. tickets [ ticketIndex ];\ndelete ( games [ currentGameId ]. tickets [ ticketIndex ]);\nuint256 totalValue = (1 + t. endIndex - t. startIndex ) * TICKET_COST ;\n_transferETH (t. player , totalValue );\n}",
+            "link": null,
+            "description": "The Lotterycontract allows users to withdraw betting funds when the lottery is cancelled or in an\nerror state. While examining the current rescue logic, we notice it can be improved by deleting the\nuser’s playerStats storage state as well.\nTo elaborate, we show below the related routine rescueTicket() , which has a rather straightfor-\nward logic in returning the user funds. However, the remaining user-betting state is still saved in\nplayerStats , which can be safely removed. In other words, we suggest to add the following statement\nupon the user fund return: delete playerStats[t.player]; .\nListing 3.2: Lottery::rescueTicket()",
+            "severity": "Low",
+            "tag": "Coding Practices [5]",
+            "recommendation": "Recommendation Revise the above routine to remove remaining user state in playerStats .",
+            "status": "Status The issue has been ﬁxed by this commit: a326bce."
+        },
+        {
+            "title": "Trust Issue of Admin Keys",
+            "code": "function closeLottery () external {\nif ( msg . sender != IBankRoll ( bankRoll ). getOwner ()) {\nrevert ();\n}\nstopLottery = true ;\n}\n\n/**\n* @dev function to donate part of the funds belonging to the charity pot to any\n* This function can only be called by the manager of the zkasino bankroll .\n* @param to address to send ETH to\n* @param amount amount of ETH to send\n*/\nfunction donate ( address to , uint256 amount ) external nonReentrant {\nif ( msg . sender != IBankRoll ( bankRoll ). getOwner ()) {\nrevert ();\n}\nif ( charityFunds < amount ) {\nrevert ();\n}\ncharityFunds -= amount ;\n_transferETH (to , amount );\nemit DonationPerformed (to , amount );\n}",
+            "link": null,
+            "description": "In the Lotterycontract, there is a privileged owneraccount that plays a critical role in governing and\nregulating the contract-wide operations (e.g., donate/rescue funds and cancel the lottery). In the\nfollowing, we show the representative functions potentially aﬀected by the privilege of the account.\ngiven address .\nListing 3.3: Example Privileged Operations in Lottery\nWe emphasize that the privilege assignment may be necessary and consistent with the protocol\ndesign. However, it would be better if the privileged account is governed by a DAO-like structure.\nNote that a compromised account would allow the attacker to modify a number of sensitive system\nparameters, which directly undermines the assumption of the protocol design.",
+            "severity": "Low",
+            "tag": "Security Features [4]",
+            "recommendation": "Recommendation Promptly transfer the privileged account to the intended DAO-like governance\n13/16 PeckShield Audit Report #: 2023-293Public\ncontract. All changed to privileged operations may need to be mediated with necessary timelocks.\nEventually, activate the normal on-chain community-based governance life-cycle and ensure the in-\ntended trustless nature and high-quality distributed governance.",
+            "status": "Status The issue has been conﬁrmed by the team. The team intends to manage the admin"
+        }
+    ]
+}

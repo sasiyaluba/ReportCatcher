@@ -1,0 +1,27 @@
+{
+    "audit_report_name": "",
+    "project_vuln_github": "https://github.com/tradao-xyz/TradaoOrderModule.git/commit/cea8d8e",
+    "project_fixed_github": "",
+    "findings": [
+        {
+            "title": "Suggested OperatorTransferred Event in Constructor",
+            "code": "constructor ( address initialOperator ) Ownable ( msg . sender ) {\noperator = initialOperator ;\n}\nfunction transferOperator ( address newOperator ) external onlyOwner {\naddress oldOperator = operator ;\noperator = newOperator ;\nemit OperatorTransferred ( oldOperator , newOperator );\n}",
+            "link": null,
+            "description": "InEthereum, the eventis an indispensable part of a contract and is mainly used to record a variety\nof runtime dynamics. In particular, when an eventis emitted, it stores the arguments passed in\ntransaction logs and these logs are made accessible to external analytics and reporting tools. Events\ncan be emitted in a number of scenarios. One particular case is when system-wide parameters or\nsettings are being changed. Another case is when tokens are being minted, transferred, or burned.\nIn the following, we use the Gmxv2OrderModule contract as an example. This contract has pub-\nlic functions that are used to updated various risk parameters. While examining the event that\nreﬂects the operator change, we notice the constructor is suggested to emit related event emit\nOperatorTransferred(address(0), initialOperator) , which is currently missing.\nListing 3.1: Gmxv2OrderModule::updateEmissionRateCommunity()\n11/15 PeckShield Audit Report #: 2023-284Public",
+            "severity": "Informational",
+            "tag": "Coding Practices [4]",
+            "recommendation": "Recommendation Improve the constructor to emit the respective OperatorTransferred event\nwhen a new operator becomes eﬀective.",
+            "status": "Status This issue has been conﬁrmed."
+        },
+        {
+            "title": "Trust Issue of Admin Keys",
+            "code": "function transferOperator ( address newOperator ) external onlyOwner {\naddress oldOperator = operator ;\noperator = newOperator ;\nemit OperatorTransferred ( oldOperator , newOperator );\n}\nfunction setReferralCode ( address smartAccount ) public onlyOperator returns ( bool\nreturn IModuleManager ( smartAccount ). execTransactionFromModule (\nREFERRALSTORAGE , 0, SETREFERRALCODECALLDATA , Enum . Operation . Call\n);\n}\nfunction updateTxGasFactor ( uint256 _txGasFactor ) external onlyOperator {\nrequire ( _txGasFactor <= MAX_TXGAS_FACTOR , \" 400 \");\nuint256 _prevFactor = txGasFactor ;\ntxGasFactor = _txGasFactor ;\nemit TxGasFactorUpdated ( _prevFactor , _txGasFactor );\n}\nfunction cancelOrder ( address smartAccount , bytes32 key) external onlyOperator\nfunction newOrder ( uint256 triggerPrice , OrderParamBase memory _orderBase , OrderParam\nexternal\nonlyOperator\nreturns ( bytes32 orderKey )\n{...}\nfunction newOrders ( OrderParamBase memory _orderBase , OrderParam [] memory orderParams\nexternal\nonlyOperator\nreturns ( bytes32 [] memory orderKeys )\n{...}",
+            "link": null,
+            "description": "In the Tradaoprotocol, there is a privileged account ( owner). This account plays critical roles in\ngoverningandregulatingtheprotocol-wideoperations(e.g., conﬁgureprotocolparametersandassign\nthe operator role). Our analysis shows that the privileged account needs to be scrutinized. In the\nfollowing, we use the Gmxv2OrderModule contract as an example and show the representative functions\npotentially aﬀected by the privileged account.\nisSuccess ) {\nreturns ( bool success ) {...}\nmemory _orderParam )\n12/15 PeckShield Audit Report #: 2023-284Public\n)\nListing 3.2: Example Privileged Operations in Gmxv2OrderModule\nWeunderstandtheneedoftheprivilegedfunctionsforpropercontractoperations, butatthesame\ntime the extra power to the privileged accounts may also be a counter-party risk to the contract users.\nTherefore, we list this concern as an issue here from the audit perspective and highly recommend\nmaking these privileges explicit or raising necessary awareness among protocol users.",
+            "severity": "Medium",
+            "tag": "Security Features [3]",
+            "recommendation": "Recommendation Promptly transfer the administrative privileges to the intended DAO-like\ngovernance contract. And activate the normal on-chain community-based governance life-cycle and\nensure the intended trustless nature and high-quality distributed governance.",
+            "status": "Status The issue has been mitigated as the team conﬁrmed that all the privileged accounts"
+        }
+    ]
+}

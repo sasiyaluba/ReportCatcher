@@ -1,0 +1,47 @@
+{
+    "audit_report_name": "",
+    "project_vuln_github": "https://github.com/LooksRare/contracts-raﬄe.git/commit/4fea5aa",
+    "project_fixed_github": "https://github.com/LooksRare/contracts-raﬄe.git/commit/adda28a",
+    "findings": [
+        {
+            "title": "Inconsistent Enforcement of whenNotPaused in cancel()",
+            "code": "function cancel ( uint256 raffleId ) external nonReentrant {\nRaffle storage raffle = raffles [ raffleId ];\n\nRaffleStatus status = raffle . status ;\nbool isOpen = status == RaffleStatus . Open ;\n\nif ( isOpen ) {\nif ( raffle . cutoffTime > block . timestamp ) {\nrevert CutoffTimeNotReached ();\n}\n} else {\n_validateRaffleStatus ( raffle , RaffleStatus . Created );\n}\n\n_cancel ( raffleId , raffle , isOpen );\n}",
+            "link": null,
+            "description": "Each raffleis created with various parameters (e.g., cutoﬀ time, minimum entries, maximum entries\nperparticipant, fees, andprizes)andhasitsownuniquelifecycle. Whileexaminingdiﬀerentstatesand\nrelated transitions, we notice the current transition to the Cancelstate has inconsistent whenNotPaused\nenforcement, which may be resolved for consistency.\nIn the following, we show the implementation of the related cancel() routine. As the name\nindicates, this routine in essence cancels the given raffle, which may only be transitioned from\nCreatedorOpenstate. In the meantime, we notice this routine has the nonRecentrant modiﬁer\nto guard against possible re-entrancy. However, it does not have the whenNotPaused modiﬁer to\navoid the cancellation when the protocol is paused. Other state-transitioning routines do have both\nnonRecentrant and whenNotPaused modiﬁers.\n11/18 PeckShield Audit Report #: 2023-108Public\nListing 3.1: Raffle::cancel()",
+            "severity": "Low",
+            "tag": "Coding Practices [5]",
+            "recommendation": "Recommendation Revise the above routine to add the whenNotPaused for consistency.",
+            "status": "Status The issue has been ﬁxed by this commit: d6c377d."
+        },
+        {
+            "title": "Simpliﬁed depositPrizes() Logic in Raﬄe",
+            "code": "function depositPrizes ( uint256 raffleId ) external payable nonReentrant whenNotPaused\nRaffle storage raffle = raffles [ raffleId ];\n\n_validateRaffleStatus ( raffle , RaffleStatus . Created );\n_validateCaller ( raffle . owner );\n\nPrize [] storage prizes = raffle . prizes ;\nuint256 prizesCount = prizes . length ;\nuint256 expectedEthValue ;\nfor ( uint256 i; i < prizesCount ; ) {\nPrize storage prize = prizes [i];\nTokenType prizeType = prize . prizeType ;\nif ( prizeType == TokenType . ERC721 ) {\n_executeERC721TransferFrom ( prize . prizeAddress , msg. sender , address ( this )\n} else if ( prizeType == TokenType . ERC20 ) {\n_executeERC20TransferFrom (\nprize . prizeAddress ,\nmsg . sender ,\naddress ( this ),\nprize . prizeAmount * prize . winnersCount\n);\n} else if ( prizeType == TokenType . ETH ) {\nexpectedEthValue += ( prize . prizeAmount * prize . winnersCount );\n} else {\n_executeERC1155SafeTransferFrom (\nprize . prizeAddress ,\nmsg . sender ,\naddress ( this ),\nprize . prizeId ,\nprize . prizeAmount * prize . winnersCount\n);\n}\nunchecked {\n++i;\n}\n}\n\n_validateExpectedEthValueOrRefund ( expectedEthValue );\n\nraffle . status = RaffleStatus . Open ;\nemit RaffleStatusUpdated ( raffleId , RaffleStatus . Open );\n}",
+            "link": null,
+            "description": "As mentioned earlier, each rafflehas diﬀerent states in its lifecycle. While examining the state-\ntransition logic from CreatedtoOpen, we notice the current implementation enforces it can only be\ntriggered by the raffleowner, which may be relaxed.\nIn the following, we show below the implementation of the related depositPrizes() routine. It has\na rather straightforward logic in depositing the speciﬁed prizes into the contract and then updating\nthe rafflestate to Open. It comes to our attention that there is a requirement on _validateCaller(\nraffle.owner) (line 242), which may be safely removed.\n{\n, prize . prizeId );\n12/18 PeckShield Audit Report #: 2023-108Public\nListing 3.2: Raffle::depositPrizes()",
+            "severity": "Low",
+            "tag": "Coding Practices [5]",
+            "recommendation": "Recommendation We can remove the caller verﬁcation in the above depositPrizes() routine.",
+            "status": "Status The issue has been resolved as the team conﬁrms it is part of design."
+        },
+        {
+            "title": "Trust Issue of Admin Keys",
+            "code": "function setProtocolFeeRecipient ( address _protocolFeeRecipient ) external onlyOwner {\n_setProtocolFeeRecipient ( _protocolFeeRecipient );\n}\n\n/**\n* @inheritdoc IRaffle\n*/\nfunction setProtocolFeeBp ( uint16 _protocolFeeBp ) external onlyOwner {\n_setProtocolFeeBp ( _protocolFeeBp );\n}\n\n/**\n* @inheritdoc IRaffle\n*/\nfunction updateCurrenciesStatus ( address [] calldata currencies , bool isAllowed )\nuint256 count = currencies . length ;\nfor ( uint256 i; i < count ; ) {\nisCurrencyAllowed [ currencies [i]] = isAllowed ;\nunchecked {\n++i;\n}\n}\nemit CurrenciesStatusUpdated ( currencies , isAllowed );\n}\n\n/**\n* @inheritdoc IRaffle\n*/\nfunction togglePaused () external onlyOwner {\npaused () ? _unpause () : _pause ();\n}",
+            "link": null,
+            "description": "In the Raffleprotocol, there is a privileged owneraccount that plays a critical role in governing and\nregulating the protocol-wide operations (e.g., conﬁgure various system parameters, claim protocol\n13/18 PeckShield Audit Report #: 2023-108Public\nfees, and pause/resume protocols). In the following, we show the representative functions potentially\naﬀected by the privilege of the account.\nexternal onlyOwner {\nListing 3.3: Example Privileged Operations in Raffle\nWe emphasize that the privilege assignment may be necessary and consistent with the protocol\ndesign. However, it would be better if the privileged account is governed by a DAO-like structure.\nNote that a compromised account would allow the attacker to modify a number of sensitive system\nparameters, which directly undermines the assumption of the protocol design.",
+            "severity": "Low",
+            "tag": "Security Features [4]",
+            "recommendation": "Recommendation Promptly transfer the privileged account to the intended DAO-like governance\ncontract. All changed to privileged operations may need to be mediated with necessary timelocks.\nEventually, activate the normal on-chain community-based governance life-cycle and ensure the in-\ntended trustless nature and high-quality distributed governance.",
+            "status": "Status The issue has been conﬁrmed by the team. The team intends to manage the admin"
+        },
+        {
+            "title": "Possible Cancellation Denial-of-Service in Raﬄe",
+            "code": "function cancel ( uint256 raffleId ) external nonReentrant {\nRaffle storage raffle = raffles [ raffleId ];\n\nRaffleStatus status = raffle . status ;\nbool isOpen = status == RaffleStatus . Open ;\n\nif ( isOpen ) {\nif ( raffle . cutoffTime > block . timestamp ) {\nrevert CutoffTimeNotReached ();\n}\n} else {\n_validateRaffleStatus ( raffle , RaffleStatus . Created );\n}\n\n_cancel ( raffleId , raffle , isOpen );\n}\nfunction _cancel (\nuint256 raffleId ,\nRaffle storage raffle ,\nbool shouldWithdrawPrizes\n) private {\nraffle . status = RaffleStatus . Cancelled ;\n\nif ( shouldWithdrawPrizes ) {\nuint256 prizesCount = raffle . prizes . length ;\nfor ( uint256 i; i < prizesCount ; ) {\nPrize storage prize = raffle . prizes [i];\n_transferPrize ({ prize : prize , recipient : raffle .owner , multiplier :\n\nunchecked {\n++i;\n}\n}\n}\n\nemit RaffleStatusUpdated ( raffleId , RaffleStatus . Cancelled );\n}",
+            "link": null,
+            "description": "The Raffleprotocol supports a number of token types as the raﬄe prizes, including ERC20,ERC721,\nERC1155, and ETH. While examining the ERC1155-based prizes, we notice the current cancellation logic\nmay suﬀer from a subtle denial-of-service issue.\nTo elaborate, we show below the related Raffle::cancel() routine, which basically invokes the\nunderlying _cancel() helper to return back the deposited prizes. In the prize-returning logic, we\nnotice the raﬄe owner may be able to block the raﬄe from being cancelled when the fee token\ntype is ERC1155. Speciﬁcally, the _cancel() helper calls the _transferPrize() routine, which makes\nuse of _executeERC1155SafeTransferFrom() to potentially invoke the callback on the raﬄe owner. The\ncallback can simply revert to block the cancellation, which essentially locks existing raﬄe entries.\n15/18 PeckShield Audit Report #: 2023-108Public\nuint256 ( prize . winnersCount )});\nListing 3.4: Raffle::cancel()",
+            "severity": "Medium",
+            "tag": "Time and State [6]",
+            "recommendation": "Recommendation Revisit the above logic to block the denial-of-service issue on the raﬄe\ncancellation.",
+            "status": "Status The issue has been ﬁxed by this commit: adda28a."
+        }
+    ]
+}

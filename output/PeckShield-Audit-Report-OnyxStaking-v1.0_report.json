@@ -1,0 +1,47 @@
+{
+    "audit_report_name": "",
+    "project_vuln_github": "",
+    "project_fixed_github": "",
+    "findings": [
+        {
+            "title": "Improved Validation of Function Parameters",
+            "code": "function i n i t i a l i z e (\nIERC20 _rewardToken ,\nuint256 _rewardPerBlock ,\nuint256 _startBlock ,\nuint256 _bonusEndBlock ,\nuint256 _ m u l t i p l i e r ,\naddress _rewardVault\n)public i n i t i a l i z e r {\nrequire ( _rewardVault != address (0) && address ( _rewardToken ) != address (0) , \" Zero\nrequire ( _startBlock < _bonusEndBlock , \" Start block lower than bonus end block \" ) ;\nrequire ( _rewardPerBlock < _rewardToken . t o t a l S u p p l y ( ) , \" Reward per block bigger\nrequire (BONUS_MULTIPLIER < 100 , \" Bonus multipler bigger than 100x reward bonus \" )\n__Ownable_init ( ) ;\nrewardToken = _rewardToken ;\nrewardPerBlock = _rewardPerBlock ;\ns t a r t B l o c k = _startBlock ;\nbonusEndBlock = _bonusEndBlock ;\nBONUS_MULTIPLIER = _ m u l t i p l i e r ;\nrewardVault = _rewardVault ;\n}\n).",
+            "link": null,
+            "description": "DeFiprotocolstypicallyhaveanumberofsystem-wideparametersthatcanbedynamicallyconﬁgured\non demand. The Onyxprotocol is no exception. Speciﬁcally, if we examine the CHNStaking contract,\nit has deﬁned a number of protocol-wide risk parameters, such as rewardPerBlock and MULTIPLIER . In\nthe following, we show the corresponding routine that allows for their changes.\naddress validation \" ) ;\nthan reward token total supply \" ) ;\n;\n11/18 PeckShield Audit Report #: 2024-251Public\nListing 3.1: CHNStaking:: initialize ()\nThese parameters deﬁne various aspects of the protocol operation and maintenance and need\nto exercise extra care when conﬁguring or updating them. Our analysis shows the update logic on\nthese parameters can be improved by applying more rigorous sanity checks. Based on the current\nimplementation, certaincornercasesmayleadtoanundesirableconsequence. Forexample, theabove\nroutine can be improved by enforcing the following requirement, i.e., require(_multiplier < 100) (line",
+            "severity": "Low",
+            "tag": "Coding Practices [6]",
+            "recommendation": "Recommendation Validate any changes regarding these system-wide parameters to ensure\nthey fall in an appropriate range.",
+            "status": "Status The issue has been conﬁrmed."
+        },
+        {
+            "title": "Timely Rewards Update Upon rewardPerBlock Change",
+            "code": "function setRewardPerblock ( uint256 speed )\npublic\nonlyOwner {\nrewardPerBlock = speed ;\n}",
+            "link": null,
+            "description": "The CHNStaking contract provides incentive mechanisms that reward the staking of supported assets.\nThe rewards are carried out by designating a number of staking pools into which supported assets\ncan be staked. And staking users are rewarded in proportional to their share of LP tokens in the\nreward pool.\nThe reward pools can be dynamically added via add()and the reward per block can be adjusted\nviasetRewardPerblock() . When analyzing the setRewardPerblock() routine, we notice the need of\ntimely invoking massUpdatePools() to update the reward distribution before the new rewardPerBlock\nbecomes eﬀective.\nListing 3.2: CHNStaking::setRewardPerblock()\n12/18 PeckShield Audit Report #: 2024-251Public\nIfthecallto massUpdatePools() isnotimmediatelyinvokedbeforeupdating rewardPerBlock , certain\nsituations may be crafted to create an unfair reward distribution. Fortunately, this interface is\nrestricted to the owner (via the onlyOwner modiﬁer), which greatly alleviates the concern.",
+            "severity": "Low",
+            "tag": "Business Logic [7]",
+            "recommendation": "Recommendation Timely invoke massUpdatePools() before the rewardPerBlock update.",
+            "status": "Status The issue has been conﬁrmed."
+        },
+        {
+            "title": "Suggested Adherence of Checks-Eﬀects-Interactions",
+            "code": "function d e p o s i t ( uint256 _pid , uint256 _amount ) public {\n\nP o o l I n f o storage pool = p o o l I n f o [ _pid ] ;\nU s e r I n f o storage u s e r = u s e r I n f o [ _pid ] [ msg.sender ] ;\nupdatePool ( _pid ) ;\ni f( u s e r . amount > 0) {\nuint256 pending =\nu s e r . amount . mul ( pool . accXcnPerShare ) . d i v (1 e12 ) . sub (\nu s e r . rewardDebt\n) ;\ni f( pending > 0) {\ns a f e X c n T r a n s f e r ( msg.sender , pending ) ;\n}\n}\ni f( _amount > 0) {\npool . lpToken . s a f e T r a n s f e r F r o m (\naddress (msg.sender ) ,\naddress (t h i s ) ,\n_amount\n) ;\nu s e r . amount = u s e r . amount . add ( _amount ) ;\n}\nu s e r . rewardDebt = u s e r . amount . mul ( pool . accXcnPerShare ) . d i v (1 e12 ) ;\nemit Deposit ( msg.sender , _pid , _amount ) ;\n}",
+            "link": null,
+            "description": "A common coding best practice in Solidity is the adherence of checks-effects-interactions principle.\nThis principle is eﬀective in mitigating a serious attack vector known as re-entrancy . Via this\nparticular attack vector, a malicious contract can be reentering a vulnerable contract in a nested\nmanner. Speciﬁcally, it ﬁrst calls a function in the vulnerable contract, but before the ﬁrst instance\nof the function call is ﬁnished, second call can be arranged to re-enter the vulnerable contract by\ninvoking functions that should only be executed once. This attack was part of several most prominent\nhacks in Ethereum history, including the DAO[13] exploit, and the Uniswap/Lendf.Me hack [12].\nWe notice an occasion where the checks-effects-interactions principle is violated. Using the\nMasterChef asanexample,the deposit() function(seethecodesnippetbelow)isprovidedtoexternally\ncall a token contract to transfer assets. However, the invocation of an external contract requires\nextra care in avoiding the above re-entrancy .\nApparently, the interaction with the external contract (line 871) starts before eﬀecting the update\non internal state (line 876 * 878 ), hence violating the principle. In this particular case, if the external\ncontract has certain hidden logic that may be capable of launching re-entrancy via the very same\ndeposit() function.\n13/18 PeckShield Audit Report #: 2024-251Public\nListing 3.3: MasterChef::deposit ()\nIn the meantime, we should mention that the supported tokens in the protocol do implement\nrather standard ERC20 interfaces and their related token contracts are not vulnerable or exploitable\nforre-entrancy .",
+            "severity": "Low",
+            "tag": "Time and State [8]",
+            "recommendation": "Recommendation Apply necessary reentrancy prevention by following the checks-effects-\ninteractions best practice. Note this issue also aﬀects other routines, including MasterChef::withdraw\n()and CHNStaking::stake() .",
+            "status": "Status The issue has been conﬁrmed."
+        },
+        {
+            "title": "Trust Issue Of Admin Keys",
+            "code": "function add (\nuint256 _allocPoint ,\nIERC20 _stakeToken\n) public onlyOwner {\n...\n}\n\n// Update the given pool ’s XCN allocation point . Can only be called by the Timelock\n// This function can be only called by Timelock and DAO with voting power\nfunction set (\nuint256 _pid ,\nuint256 _allocPoint\n) public onlyOwner validatePoolByPid ( _pid ) {\n...\n\n}\n\n// Update reward per block by the Timelock and DAO\nfunction setRewardPerblock ( uint256 speed )\npublic\nonlyOwner {\n...\n}",
+            "link": null,
+            "description": "In the Onyxprotocol, there is a privileged account ( owner) that plays a critical role in governing\nand regulating the protocol-wide operations (e.g., conﬁgure parameters, manage reward pools, and\nrecover stuck funds). In the following, we show the representative functions potentially aﬀected by\nthe privilege of this account.\n14/18 PeckShield Audit Report #: 2024-251Public\nand DAO.\nListing 3.4: Example Privileged Operations in CHNStaking\nWe emphasize that the privilege assignment may be necessary and consistent with the protocol\ndesign. However, it is worrisome if the privileged account is not governed by a DAO-like structure.\nNote that a compromised account would allow the attacker to modify a number of sensitive vault\nparameters, which directly undermines the assumption of the vault design.",
+            "severity": "Medium",
+            "tag": "Security Features [5]",
+            "recommendation": "Recommendation Promptly transfer the privileged account to the intended DAO-like governance\ncontract. All changed to privileged operations may need to be mediated with necessary timelocks.\nEventually, activate the normal on-chain community-based governance life-cycle and ensure the in-\ntended trustless nature and high-quality distributed governance.",
+            "status": "Status The issue has been conﬁrmed and will be mitigated with the use of a multi-sig to"
+        }
+    ]
+}

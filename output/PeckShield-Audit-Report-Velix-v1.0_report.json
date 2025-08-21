@@ -1,0 +1,37 @@
+{
+    "audit_report_name": "",
+    "project_vuln_github": "https://github.com/Velix-protocol/velix-smart-contract.git/commit/999b8e9",
+    "project_fixed_github": "https://github.com/Velix-protocol/velix-smart-contract.git/commit/3c21124",
+    "findings": [
+        {
+            "title": "Improved Constructor/Initialization Logic in Base",
+            "code": "/// @notice Initializes the contract with the config contract address\n/// @param _config The address of the config contract\nfunction __Base_init ( address _config ) internal onlyInitializing {\nconfig = IConfig ( _config );\n__ReentrancyGuard_init ();\n}",
+            "link": null,
+            "description": "To facilitate possible future upgrade, the Baseconstract is instantiated as a proxy with actual logic\ncontract in the backend. While examining the related contract construction and initialization logic,\nwe notice current construction can be improved.\nIn the following, we shows its initialization routine. We notice its constructor does not have any\npayload. With that, it can be improved by adding the following statement, i.e., _disableInitializers\n();. Note this statement is called in the logic contract where the initializer is locked. Therefore any\nuser will not able to call the initialize() function in the state of the logic contract and perform any\nmalicious activity. Note that the proxy contract state will still be able to call this function since the\nconstructor does not eﬀect the state of the proxy contract.\nListing 3.1: Base::__Base_init()",
+            "severity": "Low",
+            "tag": "Coding Practices [5]",
+            "recommendation": "Recommendation Improve the above-mentioned constructor routine in the upgradeable con-\ntract,i.e., Base. Moreover,thecurrentinitializationroutinemaybeimprovedbycalling __Context_init\n()as well.\n11/17 PeckShield Audit Report #: 2024-186Public",
+            "status": "Status This issue has been ﬁxed by the following commit: e4cd489d."
+        },
+        {
+            "title": "Suggested Adherence Of Checks-Eﬀects-Interactions",
+            "code": "function _withdraw (\naddress caller ,\naddress receiver ,\naddress owner ,\nuint256 assets ,\nuint256 shares\n) internal override {\nif ( caller != owner ) {\n_spendAllowance (owner , caller , shares );\n}\n\n_burn (owner , shares );\n\nIERC20 asset = IERC20 ( asset ());\nSafeERC20 . safeTransfer (asset , receiver , assets );\n_totalAssets -= assets ;\n\nemit Withdraw (caller , receiver , owner , assets , shares );\n}",
+            "link": null,
+            "description": "A common coding best practice in Solidity is the adherence of checks-effects-interactions principle.\nThis principle is eﬀective in mitigating a serious attack vector known as re-entrancy . Via this\nparticular attack vector, a malicious contract can be reentering a vulnerable contract in a nested\nmanner. Speciﬁcally, it ﬁrst calls a function in the vulnerable contract, but before the ﬁrst instance\nof the function call is ﬁnished, second call can be arranged to re-enter the vulnerable contract by\ninvoking functions that should only be executed once. This attack was part of several most prominent\nhacks in Ethereum history, including the DAO[10] exploit, and the Uniswap/Lendf.Me hack [9].\nWe notice there is an occasion where the checks-effects-interactions principle is violated. Using\nthe SveMetis as an example, the _withdraw() function (see the code snippet below) is provided to\nexternally call a token contract to transfer assets. However, the invocation of an external contract\nrequires extra care in avoiding the above re-entrancy . Apparently, the interaction with the external\ncontract (line 69) starts before eﬀecting the update on internal states (line 70), hence violating the\nprinciple. In this particular case, if the external contract has certain hidden logic that may be abused\nof launching re-entrancy via the same entry function.\n12/17 PeckShield Audit Report #: 2024-186Public\nListing 3.2: SveMetis::_withdraw()",
+            "severity": "Low",
+            "tag": "Coding Practices [5]",
+            "recommendation": "Recommendation Revisit the above routine to follow the best practice of the checks-effects\n-interactions pattern.",
+            "status": "Status This issue has been ﬁxed by the following commit: e4cd489d."
+        },
+        {
+            "title": "Trust Issue of Admin Keys",
+            "code": "function setL1Dealer (\naddress _l1Dealer\n) public onlyOperatorOrAdmin {\nconfigMap [ ADDRESS_L1_DEALER ] = uint256 ( uint160 ( _l1Dealer ));\n}\n/**\n* @dev Sets the veMetis address .\n* @param _veMetis Address of the veMetis contract .\n*/\nfunction setVeMetis ( address _veMetis ) public onlyOperatorOrAdmin {\nconfigMap [ ADDRESS_VEMETIS ] = uint256 ( uint160 ( _veMetis ));\n}\n/**\n* @dev Sets the veMetis minter address .\n* @param _veMetisMinter Address of the veMetis minter contract .\n*/\nfunction setVeMetisMinterAddress (\naddress _veMetisMinter\n) public onlyOperatorOrAdmin {\nconfigMap [ ADDRESS_VEMETIS_MINTER ] = uint256 ( uint160 ( _veMetisMinter ));\n}\n/**\n* @dev Sets the sVeMetis address .\n* @param _sveMetis Address of the sVeMetis contract .\n*/\nfunction setSveMetis (\naddress _sveMetis\n) public onlyOperatorOrAdmin {\nconfigMap [ ADDRESS_SVEMETIS ] = uint256 ( uint160 ( _sveMetis ));\n}\n/**\n* @dev Sets the reward dispatcher address .\n* @param _rewardDispatcher Address of the reward dispatcher contract .\n*/\nfunction setRewardDispatcher (\naddress _rewardDispatcher\n) public onlyOperatorOrAdmin {\nconfigMap [ ADDRESS_REWARD_DISPATCHER ] = uint256 (\nuint160 ( _rewardDispatcher )\n);\n}",
+            "link": null,
+            "description": "In the Velixprotocol, there is a special adminaccount (with the ROLE_DEFAULT_ADMIN_ROLE role). This\nadminaccount plays a critical role in governing and regulating the protocol-wide operations (e.g.,\nassign roles, conﬁgure parameters, and upgrade the proxy). Our analysis shows that the admin\naccount and other privileged roles need to be scrutinized. In the following, we examine these\nprivileged accounts and their related privileged accesses in current contracts.\n13/17 PeckShield Audit Report #: 2024-186Public\nListing 3.3: Example Privileged Operations in Config\nWe understand the need of the privileged functions for proper contract operations, but at the\nsame time the extra power to these privileged accounts may also be a counter-party risk to the\ncontract users. Therefore, we list this concern as an issue here from the audit perspective and highly\nrecommend making these privileges explicit or raising necessary awareness among protocol users.\nIn the meantime, the above contract makes use of the proxy contract to allow for future upgrades.\nThe upgrade is a privileged operation, which also falls in this trust issue on the admin key.",
+            "severity": "Medium",
+            "tag": "Security Features [4]",
+            "recommendation": "Recommendation Promptly transfer the privileged accounts to the intended DAO-like gov-\nernance contract. All changes to privileged operations may need to be mediated with necessary\ntimelocks. Eventually, activate the normal on-chain community-based governance life-cycle and en-\nsure the intended trustless nature and high-quality distributed governance.",
+            "status": "Status The issue has been resolved as the team conﬁrms the use of a timelocked contract as"
+        }
+    ]
+}

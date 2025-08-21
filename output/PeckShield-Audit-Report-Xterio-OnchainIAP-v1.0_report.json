@@ -1,0 +1,37 @@
+{
+    "audit_report_name": "",
+    "project_vuln_github": "https://github.com/XterioTech/xt-contracts.git/commit/bc2ed2c",
+    "project_fixed_github": "",
+    "findings": [
+        {
+            "title": "Inconsistent productExists Modiﬁer Uses in OnchainIAP",
+            "code": "function updateProductPaymentRecipient (\nuint32 _productId ,\naddress _paymentRecipient\n)external o n l y R o l e (DEFAULT_ADMIN_ROLE) p r o d u c t E x i s t s ( _productId ) {\np r o d u c t s [ _productId ] . paymentRecipient = _paymentRecipient ;\n}\n\nfunction r e g i s t e r S K U (\nuint32 _productId ,\nuint32 _skuId ,\nuint256 _price ,\nuint256 _amount\n)external o n l y R o l e (DEFAULT_ADMIN_ROLE) {\np r o d u c t s [ _productId ] . skus [ _skuId ] = SKU( false , _amount , _price ) ;\n\nproductSKUIds [ _productId ] . add ( _skuId ) ;\n}",
+            "link": null,
+            "description": "The Xterioprotocol has a new feature OnchainIAP , which allows to manage the products and asso-\nciated SKUs. While examining the management logic of products and associated SKUs, we notice the\npresence of a productExists modiﬁer, which can be more consistently used.\nInthefollowing,weshowtheimplementationoftherelatedroutines,i.e., updateProductPaymentRecipient\n()and registerSKU() . As their names indicate, they are used to conﬁgure the product’s payment\nrecipient as well as the product’s SKUs. We notice the payment recipient and SKUsare associated\nwith the product, which needs to be present for their conﬁguration. Therefore, both functions should\nconsistently have the productExists(_productId) modiﬁer (line 115).\n11/16 PeckShield Audit Report #: 2024-199Public\nListing 3.1: OnchainIAP::updateProductPaymentRecipient()/registerSKU()",
+            "severity": "Low",
+            "tag": "Coding Practices [4]",
+            "recommendation": "Recommendation Add the productExists(_productId) modiﬁer to related functions, including\nregisterSKU() ,setDisableSKU() , and setPaymentMethodValid() .",
+            "status": "Status This issue has been ﬁxed in the following commit: bc2ed2c."
+        },
+        {
+            "title": "Improved Ether Transfer And Refund in OnchainIAP",
+            "code": "if ( _paymentTokenAddress == address (0) ) {\nrequire (\nmsg . value >= totalPrice ,\n\" OnchainIAP : Insufficient payment \"\n);\nbool success = payable ( recipient ). send ( totalPrice );\nrequire ( success , \" OnchainIAP : Transfer to recipient failed \");\nuint256 excess = msg. value - totalPrice ;\nif ( excess > 0) {\nbool refundSuccess = payable ( msg. sender ). send ( excess );\nrequire ( refundSuccess , \" OnchainIAP : Refund to sender failed \");\n}\n}",
+            "link": null,
+            "description": "The OnchainIAP contract allows each product to have the ﬂexibility in customizing the payment tokens\nfor support. While reviewing the payment token support with the native coins, we notice its support\nmay be improved.\nTo elaborate, we show below the code snippet of the purchaseSKU() routine, which allows to\npurchase a certain SKUwith the native coin (e.g., Ether). We notice that this routine directly\ncalls the native send()routine (lines 194and 199) to transfer Ether. However, the send()is not\nrecommended to use any more since the EIP-1884 may increase the gas cost and the 2300gas limit\nmay be exceeded. There is a helpful blog stop-using-soliditys-transfer-now that explains why the\nsend()is not recommended any more.\n12/16 PeckShield Audit Report #: 2024-199Public\nListing 3.2: OnchainIAP::purchaseSKU()",
+            "severity": "Low",
+            "tag": "Coding Practices [4]",
+            "recommendation": "Recommendation Revisit the purchaseSKU() routine to transfer ETHusing call().",
+            "status": "Status This issue has been ﬁxed in the following commit: bc2ed2c."
+        },
+        {
+            "title": "Trust Issue of Admin Keys",
+            "code": "function updateRoundData (\nuint80 roundId ,\nint256 answer ,\nuint256 startedAt ,\nuint256 updatedAt\n) external onlyOwner {\nrequire (\nroundId > _latestRoundId ,\n\" Round ID must be greater than latest \"\n);\n_roundData [ roundId ] = RoundData (\nroundId ,\nanswer ,\nstartedAt ,\nupdatedAt ,\nroundId\n);\n_latestRoundId = roundId ;\n}\n\nfunction updateAggregatorData (\nuint8 decimals_ ,\nstring memory description_ ,\nuint256 version_\n) external onlyOwner {\n_decimals = decimals_ ;\n_description = description_ ;\n_version = version_ ;\n}",
+            "link": null,
+            "description": "In the Xterioprotocol, there is a privileged account ownerthat plays a critical role in governing\nand regulating the system-wide operations (e.g., conﬁgure parameters, manager products/ SKUs, and\nupdate oracles). Our analysis shows that the privileged account needs to be scrutinized. In the\nfollowing, we examine the privileged account and the related privileged accesses in current contracts.\n13/16 PeckShield Audit Report #: 2024-199Public\nListing 3.3: Example Privileged Operations in Aggregator\nWe emphasize that the privilege assignment is necessary and consistent with the protocol design.\nHowever, it would be worrisome if the privileged account is a plain EOAaccount. Note that a multi-sig\naccount could greatly alleviate this concern, though it is still far from perfect. Speciﬁcally, a better\napproach is to eliminate the administration key concern by transferring the role to a community-\ngoverned DAO. In the meantime, a timelock-based mechanism can also be considered as mitigation.",
+            "severity": "Low",
+            "tag": "Security Features [3]",
+            "recommendation": "Recommendation Promptly transfer the privileged account to the intended DAO-like governance\ncontract. All changed to privileged operations may need to be mediated with necessary timelocks.\nEventually, activate the normal on-chain community-based governance life-cycle and ensure the in-\ntended trustless nature and high-quality distributed governance.",
+            "status": "Status This issue has been mitigated as the team plans the use of a multi-sig contract for the"
+        }
+    ]
+}

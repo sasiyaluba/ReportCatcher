@@ -1,0 +1,37 @@
+{
+    "audit_report_name": "",
+    "project_vuln_github": "https://github.com/magpiexyz/babypie.git/commit/b5c662d",
+    "project_fixed_github": "https://github.com/magpiexyz/babypie.git/commit/a238b46",
+    "findings": [
+        {
+            "title": "Lack of Timelocked Enforcement in Proxy Upgrade",
+            "code": "function submitUpgrade ( address newImplementation ) external ifAdmin {\nnextImplementation = newImplementation ;\ntimelockEndForUpgrade = block . timestamp + timelockLength ;\n}\n...\nfunction submitNewTimelock ( uint256 _value ) external ifAdmin {\nnextTimelock = _value ;\ntimelockEndForTimelock = block . timestamp + timelockLength ;\n}",
+            "link": null,
+            "description": "DeFiprotocolstypicallyhaveanumberofsystem-wideparametersthatcanbedynamicallyconﬁgured\nondemand. The Babypieprotocolisnoexception. Speciﬁcally,ifweexaminethe TransparentUpgradeableproxy\ncontract, it has deﬁned two risk parameters, i.e., timelockEndForUpgrade and timelockEndForTimelock .\nIn the following, we show the corresponding routines that allow for their changes.\nListing 3.1: TransparentUpgradeableproxy::submitUpgrade()\nThese parameters deﬁne various aspects of the protocol operation and maintenance and need to\nexerciseextracarewhenconﬁguringorupdatingthem. Ouranalysisshowsthe timelockEndForTimelock\nrisk parameter is not properly validated when the proxy is being upgrade, which undermines the\nintended management and operation of the proxy.",
+            "severity": "Low",
+            "tag": "Security Features [3]",
+            "recommendation": "Recommendation Improve the above logic to ensure the timelockEndForTimelock risk parameter\nis properly honored and enforced.\n11/16 PeckShield Audit Report #: 2024-194Public",
+            "status": "Status The issue has been resolved as the team conﬁrms no intention of using this custom"
+        },
+        {
+            "title": "Redundant State/Code Removal",
+            "code": "contract BabypieReceiptToken is Initializable ,\nERC20Upgradeable ,\nOwnableUpgradeable ,\nReentrancyGuardUpgradeable ,\nPausableUpgradeable\n{..}",
+            "link": null,
+            "description": "The Babypieprotocol makes good use of a number of reference contracts, such as OwnableUpgradeable ,\nERC20Upgradeable ,ReentrancyGuardUpgradeable , and PausableUpgradeable , to facilitate its code imple-\nmentation and organization. For example, the BabypieManager smart contract has so far imported\nat least four reference contracts. However, we observe the inclusion of certain unused code or the\npresence of unnecessary redundancies that can be safely removed.\nFor example, if we examine closely the BabypieReceiptToken contract, it has a number of parent\ncontracts, including OwnableUpgradeable ,ReentrancyGuardUpgradeable , and PausableUpgradeable . How-\never, thecontractfunctionalitydoesnotmakeanyuseoftheinheritedcontractsof OwnableUpgradeable\n,ReentrancyGuardUpgradeable , and PausableUpgradeable . Therefore, they can be simply removed.\nListing 3.2: The BabypieReceiptToken Contract\nSimilarly, the BabypieManager contract is a child contract of ReentrancyGuardUpgradeable , which\ncan also be removed.",
+            "severity": "Low",
+            "tag": "Coding Practices [4]",
+            "recommendation": "Recommendation Consider the removal of the redundant state (or code) with a simpliﬁed,\nconsistent implementation.",
+            "status": "Status The issue has been ﬁxed by the following commits: a91b93eand 48b86d6."
+        },
+        {
+            "title": "Trust Issue of Admin Keys",
+            "code": "function setmBTC ( address _mBTC ) external onlyOwner {\nmBTC = _mBTC ;\nemit SetmBTC ( _mBTC );\n}\nfunction setChainlinkFunctions ( address _verificationProvider , address\nverificationProvider = _verificationProvider ;\ntxnDataProvider = _txnDataProvider ;\nemit ChainlinkfunctionsSet ( _verificationProvider , _txnDataProvider );\n}\nfunction setMagpieCustodianWallet ( string calldata _walletAddress ) external onlyOwner\nmagpieCustodianWallet = _walletAddress ;\nemit MagpieCustodianWalletSet ( _walletAddress );\n}\nfunction setTxnFee ( uint256 feeValue ) external onlyOwner {\ntxnFeeValue = feeValue ;\nemit TxnFeeSet ( feeValue );\n}\nfunction transferCollectedFeeToOwner () external onlyOwner {\nuint256 feeCollected = address ( this ). balance ;\n( bool sent , ) = payable ( msg . sender ). call { value : feeCollected }(\"\");\nif (! sent ) revert FeeTransferFailed ();\nemit OwnerFeeTransferred ( feeCollected );\n}\nfunction pause () public onlyOwner {\n_pause ();\n}\nfunction unpause () public onlyOwner {\n_unpause ();\n}",
+            "link": null,
+            "description": "The Babypieprotocol has a privileged account, i.e., owner, that plays a critical role in governing\nand regulating the protocol-wide operations (e.g., conﬁgure protocol-wide risk parameters, manage\noracles, and upgrade proxies). It also has the privilege to control or govern the ﬂow of assets\namong various protocol components. In the following, we examine the privileged account and related\nprivileged accesses in current contracts.\n_txnDataProvider ) external onlyOwner {\n{\n13/16 PeckShield Audit Report #: 2024-194Public\nListing 3.3: Example Privileged Operations in BabypieManager\nWe understand the need of the privileged functions for proper contract operations, but at the\nsame time the extra power to these privileged accounts may also be a counter-party risk to the\ncontract users. Therefore, we list this concern as an issue here from the audit perspective and highly\nrecommend making these privileges explicit or raising necessary awareness among protocol users.\nMoreover, it should be noted that current contracts have the support of being deployed behind\na proxy. And there is a need to properly manage the proxy-admin privileges as they fall in this trust\nissue as well.",
+            "severity": "Medium",
+            "tag": "Security Features [3]",
+            "recommendation": "Recommendation Promptly transfer the ownerprivilege to the intended DAO-like governance\ncontract. And activate the normal on-chain community-based governance life-cycle and ensure the\nintended trustless nature and high-quality distributed governance.",
+            "status": "Status This issue has been mitigated with the use of a multisig as the admin."
+        }
+    ]
+}

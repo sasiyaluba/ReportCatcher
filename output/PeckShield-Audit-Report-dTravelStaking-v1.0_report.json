@@ -1,0 +1,27 @@
+{
+    "audit_report_name": "",
+    "project_vuln_github": "https://github.com/dTravel/staking-contract.git/commit/e178bfc",
+    "project_fixed_github": "",
+    "findings": [
+        {
+            "title": "Revisited isMaxCapReached Logic in setMaxCap()",
+            "code": "function setMaxCap ( uint256 _maxCap ) external isAuthorized {\nmaxCap = _maxCap ;\nisMaxCapReached = false ;\nemit EvtSetMaxCap ( _maxCap );\n}\n\nfunction setExpiryTime ( uint256 _expiryTime ) external isAuthorized {\nexpiryTime = _expiryTime ;\nemit EvtSetExpiryTime ( _expiryTime );\n}\n\nfunction setMinTokensPerDeposit ( uint256 _minTokensPerDeposit )\nexternal\nisAuthorized\n{\nminTokensPerDeposit = _minTokensPerDeposit ;\nemit EvtSetMinTokensPerDeposit ( _minTokensPerDeposit );\n}",
+            "link": null,
+            "description": "DeFiprotocolstypicallyhaveanumberofsystem-wideparametersthatcanbedynamicallyconﬁgured\nondemand. The TRVL Staking supportisnoexception. Speciﬁcally, ifweexaminethe TimeLockStaking\ncontract, it has deﬁned a number of protocol-wide risk parameters, such as maxCapand apr. In the\nfollowing, we show the corresponding routines that allow for their changes.\nListing 3.1: Example Privileged Operations in TimeLockStaking\n11/15 PeckShield Audit Report #: 2022-189Public\nThese parameters deﬁne various aspects of the protocol operation and maintenance and need\nto exercise extra care when conﬁguring or updating them. Our analysis shows the update logic on\nthese parameters can be improved by applying more rigorous sanity checks. For example, the above\nsetMaxCap() function can be improved to assign the isMaxCapReached state (line 256). In particular,\nwith a new maxCap, we need to compare the current total deposited tokens to determine whether the\ncap is reached, i.e., isMaxCapReached = totalDepositedTokens>=_maxCap? true:false .",
+            "severity": "Informational",
+            "tag": "Coding Practices [4]",
+            "recommendation": "Recommendation Revisetheabove setMaxCap() functiontoproperlydeterminethe isMaxCapReached\nstate.",
+            "status": "Status This issue has been resolved as the team considers it part of the design."
+        },
+        {
+            "title": "Trust Issue of Admin Keys",
+            "code": "function ownerWithdraw ( address _to , uint256 _amount )\nexternal\nisOwner\nnonReentrant\n{\ntoken . safeTransfer (_to , _amount );\nemit OwnerWithdrawn ( msg . sender , _amount , _to);\n}\n// Owner can withdraw all tokens\nfunction ownerWithdrawAll ( address _to ) external isOwner nonReentrant {\nuint256 tokenBal = getTokenBalance ();\ntoken . safeTransfer (_to , tokenBal );\nemit OwnerWithdrawnAll ( msg . sender , tokenBal , _to);\n}",
+            "link": null,
+            "description": "In the TRVL Staking support, there is a special administrative account, i.e., owner. This ownerac-\ncount plays a critical role in governing and regulating the protocol-wide operations (e.g., manage\nisAuthorized accounts). It also has the privilege to control or govern the ﬂow of assets managed by\nthisprotocol. Ouranalysisshowsthattheprivilegedaccountneedstobescrutinized. Inthefollowing,\nwe examine the privileged owneraccount and its related privileged accesses in current contract.\nTo elaborate, we show below the functions which can be exercised to withdraw the staked funds.\nThe following functions allow the ownerto withdraw all funds from the contract.\n12/15 PeckShield Audit Report #: 2022-189Public\nListing 3.2: TimeLockStaking::ownerWithdraw()/ownerWithdrawAll()\nWe understand the need of the privileged functions for contract maintenance, but it is worrisome\nif the privileged owneraccount is a plain EOA account. Note that a multi-sig account could greatly\nalleviate this concern, though it is still far from perfect. Speciﬁcally, a better approach is to eliminate\nthe administration key concern by transferring the role to a community-governed DAO.",
+            "severity": "Medium",
+            "tag": "Security Features [3]",
+            "recommendation": "Recommendation Promptly transfer the privileged account to the intended DAO-like governance\ncontract. All changed to privileged operations may need to be mediated with necessary timelocks.\nEventually, activate the normal on-chain community-based governance life-cycle and ensure the in-\ntended trustless nature and high-quality distributed governance.",
+            "status": "Status The issue has been conﬁrmed and the team clariﬁes that a multi-sig account is used as"
+        }
+    ]
+}

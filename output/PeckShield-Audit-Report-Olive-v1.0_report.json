@@ -1,0 +1,37 @@
+{
+    "audit_report_name": "",
+    "project_vuln_github": "",
+    "project_fixed_github": "",
+    "findings": [
+        {
+            "title": "Improper Fee Handling Of Deposit",
+            "code": "function depositETH () external payable nonReentrant {\nrequire ( vaultParams . asset == WETH , \"! WETH \");\nrequire ( msg . value > 0, \"! value \");\n_depositFor ( msg.value , msg. sender );\nIWETH ( WETH ). deposit { value : msg . value }();\n}\nfunction deposit ( uint256 amount ) external nonReentrant {\nrequire ( amount > 0, \"! amount \");\n_depositFor ( amount , msg . sender );\nif ( depositFee >0) {\nuint256 fee = amount . mul( depositFee ). div (100 * Vault . FEE_MULTIPLIER );\namount += fee;\n}\n// An approve () by the msg. sender is required beforehand\nIERC20 ( vaultParams . asset ). safeTransferFrom (\nmsg . sender ,\naddress ( this ),\namount\n);\n}",
+            "link": null,
+            "description": "The PolysynthVault contract provides two routines for user to deposit assets into the vault. While\nreviewing the implementation, we notice that the depositFee is not properly handled, which could be\nbypassed in certain cases. To illustrate, we show below the related routines.\n11/16 PeckShield Audit Report #: 2022-390Public\nListing 3.1: OliveVault::depositETH()and deposit()\nIt comes to our attention that the depositFee is charged in the deposit() routine, but not in\nthe depositETH() routine. This will cause inconsistency in the fee charging and a normal user could\nbypass the fee charging by calling the depositETH() routine.",
+            "severity": "Medium",
+            "tag": "Business Logic [6]",
+            "recommendation": "Recommendation Revisit the above logic of depositETH() to handle the depositFee properly.",
+            "status": "Status The issue has been ﬁxed by this commit: ca98606."
+        },
+        {
+            "title": "Inconsistency in Decimal Handling Between Functions",
+            "code": "function averagePriceForOffer ( uint256 swapId )\nexternal\nview\noverride\nreturns ( uint256 )\n{\nOffer storage offer = swapOffers [ swapId ];\nrequire ( offer . totalSize != 0, \" Offer does not exist \");\n\nuint256 availableSize = offer . availableSize ;\n\n// Deduct the initial 1 wei offset if offer is not fully settled\nuint256 adjustment = availableSize != 0 ? 1 : 0;\n\nreturn\n(( offer . totalSales - adjustment ) * (10**8) ) /\n( offer . totalSize - availableSize );\n}\n\nfunction _swap (\nOfferDetails memory details ,\nOffer storage offer ,\nBid calldata bid\n) internal {\n...\nrequire ( _markNonceAsUsed ( signatory , bid . nonce ), \" NONCE_ALREADY_USED \");\nrequire (\nbid . buyAmount <= offer . availableSize ,\n\" BID_EXCEED_AVAILABLE_SIZE \"\n);\nrequire ( bid . buyAmount >= details . minBidSize , \" BID_TOO_SMALL \");\n\n// Ensure min . price is met\nuint256 bidPrice =\n( bid . sellAmount * 10** OTOKEN_DECIMALS ) / bid. buyAmount ;\nrequire ( bidPrice >= details . minPrice , \" PRICE_TOO_LOW \");\n...\n}",
+            "link": null,
+            "description": "InEthereum, tokens are designed to have ﬁxed decimals, e.g., the OTokentoken contract has a decimal\nof8. During our analysis with the Swapcontract, we notice the contract deﬁnes a constant variable\nOTOKEN_DECIMALS to help the calculations related with OTokendecimal when needed. To elaborate, we\nshow below the related routines in the Swapcontract.\n12/16 PeckShield Audit Report #: 2022-390Public\nListing 3.2: Swap::averagePriceForOffer()\nIt comes to our attention that the averagePriceForOffer() function uses the hard-coded value\n(10**8)instead of the constant value OTOKEN_DECIMALS , while the _swap()function uses the constant\nvalue OTOKEN_DECIMALS in the calculation of price. We suggest keeping the decimal handling consistent\nin the two routines mentioned above.",
+            "severity": "Informational",
+            "tag": "Coding Practices [5]",
+            "recommendation": "Recommendation Ensure the consistency of decimal handling between diﬀerent functions.",
+            "status": "Status The issue has been ﬁxed by this commit: ca98606."
+        },
+        {
+            "title": "Trust Issue of Admin Keys",
+            "code": "function setBorrower ( address _borrower ) external onlyOwner {\nrequire ( _borrower != address (0) , \"! _borrower \");\nborrower = _borrower ;\n}\nfunction borrow () external nonReentrant {\nrequire (! optionState . isBorrowed ,\" already borrowed \");\nrequire ( msg . sender == borrower , \" unauthorised \");\nuint256 borrowAmount = uint256 ( vaultState . lockedAmount ). mul ( optionState . borrowRate ).\nif ( borrowAmount > 0) {\ntransferAsset ( msg . sender , borrowAmount );\n}\n// Event for borrow amount\nemit Borrow ( borrower , borrowAmount , optionState . borrowRate );\noptionState . isBorrowed = true ;\n}",
+            "link": null,
+            "description": "In the Oliveprotocol, there is a special administrative account, i.e., owner. This owneraccount plays a\ncritical role in governing and regulating the protocol-wide operations (e.g., parameter conﬁguration).\nIt also has the privilege to control or govern the ﬂow of assets managed by this protocol. Our analysis\n13/16 PeckShield Audit Report #: 2022-390Public\nshows that the privileged account needs to be scrutinized. In the following, we examine the privileged\nowneraccount and its related privileged accesses in current contract.\nTo elaborate, we show the setBorrower() from the KikoVault contract. This function allows the\nowneraccount to set the borrower who can take all funds from the vault without collateral.\ndiv ( Kiko . RATIO_MULTIPLIER );\nListing 3.3: KikoVault::setBorrower()\nWe understand the need of the privileged functions for contract maintenance, but it is worrisome\nif the privileged owneraccount is a plain EOA account. Note that a multi-sig account could greatly\nalleviate this concern, though it is still far from perfect. Speciﬁcally, a better approach is to eliminate\nthe administration key concern by transferring the role to a community-governed DAO.",
+            "severity": "High",
+            "tag": "Security Features [4]",
+            "recommendation": "Recommendation Promptly transfer the privileged account to the intended DAO-like governance\ncontract. All changed to privileged operations may need to be mediated with necessary timelocks.\nEventually, activate the normal on-chain community-based governance life-cycle and ensure the in-\ntended trustless nature and high-quality distributed governance.",
+            "status": "Status This issue has been mitigated. The team clariﬁes they have OTCoperations for the"
+        }
+    ]
+}

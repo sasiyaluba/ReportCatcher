@@ -1,0 +1,47 @@
+{
+    "audit_report_name": "",
+    "project_vuln_github": "https://github.com/XterioTech/xt-contracts.git/commit/3665d15",
+    "project_fixed_github": "https://github.com/XterioTech/xt-contracts.git/commit/0fae162",
+    "findings": [
+        {
+            "title": "Strengthened Validation on Function Arguments",
+            "code": "function setAuctionEndTime ( uint256 _t) external o n l y R o l e (MANAGER_ROLE) {\nrequire (_t > block .timestamp ,\" DepositMinter : invalid timestamp \" ) ;\nauctionEndTime = _t ;\n}\n\nfunction s e t A u c t i o n S t a r t T i m e ( uint256 _t) external o n l y R o l e (MANAGER_ROLE) {\na u c t i o n S t a r t T i m e = _t ;\n}",
+            "link": null,
+            "description": "DeFiprotocolstypicallyhaveanumberofsystem-wideparametersthatcanbedynamicallyconﬁgured\non demand. The Xterioprotocol is no exception. Speciﬁcally, if we examine the DepositMinter\ncontract, it has deﬁned a number of protocol-wide states and parameters, such as auctionStartTime\n/auctionEndTime and unitPrice . In the following, we show the corresponding routines that initialize\nthe related storage states.\nListing 3.1: DepositMinter::setAuctionEndTime()/setAuctionStartTime()\nThese states and parameters deﬁne various aspects of the protocol operation and maintenance\nand need to exercise extra care when conﬁguring or updating them. Our analysis shows the update\nlogic on these parameters can be improved by applying more rigorous sanity checks. For example,\nthe above routines can be improved by enforcing the following requirements respectively: require(\nauctionStartTime_ < _t) and require(auctionEndTime_ > _t) .\n12/19 PeckShield Audit Report #: 2024-101Public",
+            "severity": "Low",
+            "tag": "Coding Practices [5]",
+            "recommendation": "Recommendation Validateanychangesregardingthesesystem-wideparameterstoensurethey\nfall in an appropriate range. Note the same issue is also applicable to the MarketplaceV2 contract.",
+            "status": "Status This issue has been ﬁxed in the following commits: 24f356d. and 0fae162."
+        },
+        {
+            "title": "Suggested Adherence of Checks-Eﬀects-Interactions",
+            "code": "function sendPayment () external {\nrequire (\nblock . timestamp > auctionEndTime ,\n\" AuctionMinter : payment can only be made after the auction has ended \"\n);\nrequire (! paymentSent , \" AuctionMinter : payment already sent \");\nuint256 value = _heap . size () * _heap . minBid (). price ;\n( bool success , ) = paymentRecipient . call { value : value }(\"\");\nrequire ( success , \" AuctionMinter : failed to send payment \");\npaymentSent = true ;\n}",
+            "link": null,
+            "description": "A common coding best practice in Solidity is the adherence of checks-effects-interactions principle.\nThis principle is eﬀective in mitigating a serious attack vector known as re-entrancy . Via this\nparticular attack vector, a malicious contract can be reentering a vulnerable contract in a nested\nmanner. Speciﬁcally, it ﬁrst calls a function in the vulnerable contract, but before the ﬁrst instance\nof the function call is ﬁnished, second call can be arranged to re-enter the vulnerable contract by\ninvoking functions that should only be executed once. This attack was part of several most prominent\nhacks in Ethereum history, including the DAO[11] exploit, and the Uniswap/Lendf.Me hack [10].\nWe notice there are occasions where the checks-effects-interactions principle is violated. Using\ntheAuctionMinter as an example, the sendPayment() function (see the code snippet below) is provided\nto externally call to transfer native coins. However, the invocation of an external contract requires\nextra care in avoiding the above re-entrancy . For example, the interaction with the low-level call\n(line 69) start before eﬀecting the update on internal state (line 71), hence violating the principle. In\nthis particular case, if the external contract has certain hidden logic that may be capable of launching\nre-entrancy via the same entry function. Fortunately, there is a nonReentrant modiﬁer that blocks the\nreentrancy. However, the adherence of the checks-effects-interactions best practice is still strongly\nrecommended.\n13/19 PeckShield Audit Report #: 2024-101Public\nListing 3.2: AuctionMinter::sendPayment()",
+            "severity": "Medium",
+            "tag": "Time and State [6]",
+            "recommendation": "Recommendation Apply necessary reentrancy prevention by following the checks-effects\n-interactions principle. Note this issue aﬀects other similar routines, including MarketplaceV2::\n_atomicMatch() and WhitelistMinter::mintWithSig() .",
+            "status": "Status This issue has been ﬁxed in the following commit: 24f356d."
+        },
+        {
+            "title": "Trust Issue of Admin Keys",
+            "code": "function setGateway ( address _g) external onlyRole ( DEFAULT_ADMIN_ROLE ) {\ngateway = _g;\n}\n\nfunction setRecipient ( address _r) external onlyRole ( DEFAULT_ADMIN_ROLE ) {\npaymentRecipient = _r;\n}\n\nfunction setNftAddress ( address _addr ) external onlyRole ( MANAGER_ROLE ) {\nnftAddress = _addr ;\n}\n\nfunction setNftAmount ( uint256 _amt ) external onlyRole ( MANAGER_ROLE ) {\nrequire (\nnftAmount == 0 block . timestamp < auctionEndTime ,\n\" DepositMinter : nftAmount can not be changed after the auction ended \"\n);\nnftAmount = _amt ;\n}\n\nfunction setLimitForBuyerAmount (\nuint256 _amt\n) external onlyRole ( MANAGER_ROLE ) {\nrequire (\nblock . timestamp < auctionEndTime ,\n\" DepositMinter : limitForBuyerAmount can only be set before the auction end\"\n);\nlimitForBuyerAmount = _amt ;\n}",
+            "link": null,
+            "description": "In the Xterioprotocol, there is a privileged account (with the ) that plays a critical role in governing\nand regulating the system-wide operations (e.g., assign roles and conﬁgure payment tokens). It\nalso has the privilege to control or govern the ﬂow of assets managed by this protocol. Our analysis\nshows that the privileged account needs to be scrutinized. In the following, we examine the privileged\naccount and the related privileged accesses in current contracts.\n14/19 PeckShield Audit Report #: 2024-101Public\nListing 3.3: Example Privileged Operations in DepositMinter\nIt is worrisome if the privileged account is a plain EOA account. Note that a multi-sig account\ncould greatly alleviate this concern, though it is still far from perfect. Speciﬁcally, a better approach\nis to eliminate the administration key concern by transferring the role to a community-governed DAO.\nIn the meantime, a timelock-based mechanism can also be considered as mitigation.",
+            "severity": "Low",
+            "tag": "Security Features [4]",
+            "recommendation": "Recommendation Promptly transfer the privileged account to the intended DAO-like governance\ncontract. All changed to privileged operations may need to be mediated with necessary timelocks.\nEventually, activate the normal on-chain community-based governance life-cycle and ensure the in-\ntended trustless nature and high-quality distributed governance.",
+            "status": "Status This issue has been conformed and mitigated. The team has used multi-sig contract"
+        },
+        {
+            "title": "Improved Constructor Logic in TokenGateway",
+            "code": "/**\n* NFTGateway is an upgradeable function .\n* When initializing the gateway , a gateway admin address\n* should be designated .\n*/\nfunction initialize ( address _gatewayAdmin ) public initializer {\n_grantRole ( DEFAULT_ADMIN_ROLE , _gatewayAdmin );\n_grantRole ( GATEWAY_MANAGER_ROLE , _gatewayAdmin );\n}",
+            "link": null,
+            "description": "To facilitate possible future upgrade, a number of key contracts (e.g., TokenGateway and DepositMinter\n) are instantiated as a proxy with actual logic contracts in the backend. While examining the related\ncontract construction and initialization logic, we notice current construction can be improved.\nIn the following, we shows its initialization routine. We notice its constructor does not have any\npayload. With that, it can be improved by adding the following statement, i.e., _disableInitializers\n();. Note this statement is called in the logic contract where the initializer is locked. Therefore any\nuser will not able to call the initialize() function in the state of the logic contract and perform any\n15/19 PeckShield Audit Report #: 2024-101Public\nmalicious activity. Note that the proxy contract state will still be able to call this function since the\nconstructor does not eﬀect the state of the proxy contract.\nListing 3.4: TokenGateway::initialize()",
+            "severity": "Low",
+            "tag": "Coding Practices [5]",
+            "recommendation": "Recommendation Improvetheabove-mentionedconstructorroutinesinallexistingupgradeable\ncontracts, including TokenGateway ,DepositMinter , and MarketplaceV2 .",
+            "status": "Status This issue has been ﬁxed in the following commit: 24f356d."
+        }
+    ]
+}

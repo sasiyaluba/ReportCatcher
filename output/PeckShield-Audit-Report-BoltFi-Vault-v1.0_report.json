@@ -1,0 +1,47 @@
+{
+    "audit_report_name": "",
+    "project_vuln_github": "https://github.com/boltﬁ/protocol-v1.git/commit/5788c2d",
+    "project_fixed_github": "https://github.com/boltﬁ/protocol-v1.git/commit/a9c1ba8",
+    "findings": [
+        {
+            "title": "Revisited Share Redemption Logic in processRedeems()",
+            "code": "function processRedeems ( uint128 number , uint256 total ) external onlyOwner\nSafeERC20 . safeTransferFrom ( _asset , _msgSender () , address ( this ), total );\n\nfor ( uint256 i = 0; i < number ; i ++) {\nPendingRedeem memory item = abi . decode ( Queue . popFront ( _redeemQueue ), (\n\n_burn ( address ( this ), item . shares );\n\nuint256 assets = previewRedeem ( item . shares );\nSafeERC20 . safeTransfer ( _asset , item . receiver , assets );\nemit Withdraw ( item . caller , item . receiver , item .owner , assets , item . shares );\n}\n\nrequire ( _asset . balanceOf ( address ( this )) == 0, \" Incorrect total given \"); // Avoid\n}",
+            "link": null,
+            "description": "The Boltfiprotocol has a key Vaultcontract that enables users to deposit tokens to obtain vault\nshare and later redeem share for underlying tokens. While examining the related redemption logic,\nwe notice the current approach may be revisited.\nTo elaborate, we show below the related processRedeems() routine that redeems the user shares. It\ncomes to our attention that the redemption logic enforces the following invariant, i.e., require(_asset\n.balanceOf(address(this))== 0) (line 135). This invariant in essence enforces the vault contract does\nnot hold any underlying asset. While it is a reasonable design goal, it might make the calculation of\ninput argument totalcomplicated since any dust donation can easily make the requirement unmet.\nonlyUpdatedPrice {\nPendingRedeem ));\n11/17 PeckShield Audit Report #: 2024-045Public\nkeeping assets in the contract\nListing 3.1: Vault::processRedeems()",
+            "severity": "Low",
+            "tag": "Business Logic [6]",
+            "recommendation": "Recommendation Revise the above-mentioned invariant to avoid making the redemption\nunnecessarily complicated.",
+            "status": "Status The issue has been resolved as the team conﬁrms it is part of intended design."
+        },
+        {
+            "title": "Reduced Gas Cost in Token Deposit And Revert",
+            "code": "function deposit ( uint256 assets , address receiver ) external virtual whenNotPaused {\nSafeERC20 . safeTransferFrom ( _asset , _msgSender () , address ( this ), assets );\nSafeERC20 . safeTransfer ( _asset , owner () , assets );\nPendingDeposit memory item = PendingDeposit ( _msgSender () , receiver , assets ,\nQueue . pushBack ( _depositQueue , abi . encode ( item ));\n}",
+            "link": null,
+            "description": "The core Vaultcontract implements an ERC4626-compliant vault that allows users to deposit and\nredeem assets with expected yields. In the process of examining the deposit logic, we notice the\nimplementation may be optimized for reduced gas cost.\nIn the following, we show the implementation of the related deposit() routine. It has a rather\nstraightforward logic in transferring the user funds to the designated owner()account and adding\na new deposit entry into the pending deposit queue. Our analysis shows the funds are transferred\ntwice, which may be consolidated into one for reduced gas cost, i.e., SafeERC20.safeTransferFrom(\n_asset, _msgSender(), owner(), assets) to replace the statements (lines 84 * 85).\nuint32 ( block . timestamp ));\nListing 3.2: Vault::deposit()",
+            "severity": "Low",
+            "tag": "Coding Practices [5]",
+            "recommendation": "Recommendation Revisit the above routine to optimize the asset transfers. Note the same\nissue is also applicable to another routine, i.e., revertFrontDeposit() .",
+            "status": "Status The issue has been resolved as the team conﬁrms it is part of intended design."
+        },
+        {
+            "title": "Suggested Withdrawal Fee Limit in updateWithdrawalFee()",
+            "code": "function u p d a t e P r i c e ( uint256 price_ ) external onlyOwner {\nrequire ( price_ > 0 , \" Price must be greater than 0\" ) ;// Avoid causing issues\np r i c e = price_ ;\npriceUpdatedAt = uint32 (block .timestamp ) ;\nemit PriceUpdate ( price_ ) ;\n}\n\nfunction updateWithdrawalFee ( uint256 withdrawalFee_ ) external onlyOwner {\nwithdrawalFee = withdrawalFee_ ;\nemit WithdrawalFeeUpdate ( withdrawalFee_ ) ;\n}",
+            "link": null,
+            "description": "DeFiprotocolstypicallyhaveanumberofsystem-wideparametersthatcanbedynamicallyconﬁgured\non demand. The Boltfiprotocol is no exception. Speciﬁcally, if we examine the Vaultcontract, it has\ndeﬁned a number of token-wide risk parameters, such as withdrawalFee and price. In the following,\nwe show the corresponding routines that allow for their changes.\nwith division\nListing 3.3: Vault :: updatePrice()/updateWithdrawalFee()\nThese parameters deﬁne various aspects of the protocol operation and maintenance and need\nto exercise extra care when conﬁguring or updating them. Our analysis shows the update logic on\nthese parameters can be improved by applying more rigorous sanity checks. Based on the current\nimplementation, certain corner cases may lead to an undesirable consequence. Speciﬁcally, the\nupdateWithdrawalFee setter can be improved to further validate the given withdrawalFee falls in a\nreasonable range. For example, it needs to be smaller than 10 ** FEE_DECIMALS . Otherwise, no vault\nusers are able to withdraw their funds.",
+            "severity": "Low",
+            "tag": "Coding Practices [5]",
+            "recommendation": "Recommendation Validate any changes regarding these system-wide parameters to ensure\nthey fall in an appropriate range.",
+            "status": "Status The issue has been ﬁxed by this commit: a9c1ba8."
+        },
+        {
+            "title": "Trust Issue of Admin Keys",
+            "code": "function updatePrice ( uint256 price_ ) external onlyOwner {\nrequire ( price_ > 0, \" Price must be greater than 0\"); // Avoid causing issues\nprice = price_ ;\npriceUpdatedAt = uint32 ( block . timestamp );\nemit PriceUpdate ( price_ );\n}\nfunction updateWithdrawalFee ( uint256 withdrawalFee_ ) external onlyOwner {\nwithdrawalFee = withdrawalFee_ ;\nemit WithdrawalFeeUpdate ( withdrawalFee_ );\n}\n/// @dev Should pause all user actions ( deposit , redeem )\nfunction pause () external onlyOwner {\n_pause ();\n}\nfunction unpause () external onlyOwner {\n_unpause ();\n}\n/// @dev No equivalent for ETH as it can ’t be recieve due to no fallback function\nfunction withdrawalToOwner ( IERC20 token ) external onlyOwner {\nuint256 balance = token . balanceOf ( address ( this ));\nrequire ( balance > 0, \" Contract has no balance \");\nSafeERC20 . safeTransfer (token , owner () , balance );\n}",
+            "link": null,
+            "description": "In the Boltfiprotocol, there is a special administrative account, i.e., owner. This owneraccount plays\na critical role in governing and regulating the protocol-wide operations (e.g., parameter conﬁguration\nand share price update). It also has the privilege to control or govern the ﬂow of assets managed by\nthisprotocol. Ouranalysisshowsthattheprivilegedaccountneedstobescrutinized. Inthefollowing,\nwe examine the privileged owneraccount and its related privileged accesses in current contracts.\nwith division\nListing 3.4: Example Privileged Operations in Vault\n14/17 PeckShield Audit Report #: 2024-045Public\nWe understand the need of the privileged functions for contract maintenance, but it is worrisome\nif the privileged owneraccount is a plain EOA account. Note that a multi-sig account could greatly\nalleviate this concern, though it is still far from perfect. Speciﬁcally, a better approach is to eliminate\nthe administration key concern by transferring the role to a community-governed DAO.\nMoreover, it should be noted that current contracts are to be deployed behind a proxy. And\nnaturally, there is a need to properly manage the admin privileges as they are capable of upgrading\nthe entire protocol implementation.",
+            "severity": "Medium",
+            "tag": "Security Features [4]",
+            "recommendation": "Recommendation Promptly transfer the privileged account to the intended DAO-like governance\ncontract. All changed to privileged operations may need to be mediated with necessary timelocks.\nEventually, activate the normal on-chain community-based governance life-cycle and ensure the in-\ntended trustless nature and high-quality distributed governance.",
+            "status": "Status This issue has been addressed as the team clariﬁes the use of a multisig."
+        }
+    ]
+}

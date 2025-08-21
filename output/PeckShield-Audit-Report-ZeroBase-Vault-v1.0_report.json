@@ -1,0 +1,47 @@
+{
+    "audit_report_name": "",
+    "project_vuln_github": "https://github.com/github.com:ZeroBase-Pro/zerobase-vault.git/commit/acc403f",
+    "project_fixed_github": "https://github.com/github.com:ZeroBase-Pro/zerobase-vault.git/commit/80fe22a",
+    "findings": [
+        {
+            "title": "Improved Claim-Requesting Logic in Vault",
+            "code": "function requestClaim_8135334 (\naddress _token ,\nuint256 _amount\n) external onlySupportedToken ( _token ) whenNotPaused returns ( uint256 _returnID ) {\n_updateRewardState ( msg . sender , _token );\n\nAssetsInfo storage assetsInfo = userAssetsInfo [ msg. sender ][ _token ];\nuint256 currentStakedAmount = assetsInfo . stakedAmount ;\nuint256 currentAccumulatedRewardAmount = assetsInfo . accumulatedReward ;\n\nrequire (\nUtils . MustGreaterThanZero ( _amount ) &&\n( _amount <= Utils . Add( currentStakedAmount , currentAccumulatedRewardAmount )\n\" Invalid amount \"\n);\n\nClaimItem storage queueItem = claimQueue [ lastClaimQueueID ];\n\n// Withdraw from reward first ; if insufficient , continue withdrawing from\nuint256 totalAmount = _amount ;\nif( _amount == type ( uint256 ). max ){\ntotalAmount = Utils .Add ( assetsInfo . accumulatedReward , assetsInfo .\n\nqueueItem . rewardAmount = assetsInfo . accumulatedReward ;\nassetsInfo . accumulatedReward = 0;\n\nqueueItem . principalAmount = assetsInfo . stakedAmount ;\nassetsInfo . stakedAmount = 0;\n} else if( currentAccumulatedRewardAmount >= _amount ) {\nassetsInfo . accumulatedReward -= _amount ;\n\nqueueItem . rewardAmount = _amount ;\n} else {\nqueueItem . rewardAmount = assetsInfo . accumulatedReward ;\nassetsInfo . accumulatedReward = 0;\n\nuint256 difference = _amount - currentAccumulatedRewardAmount ;\nassetsInfo . stakedAmount -= difference ;\nqueueItem . principalAmount = difference ;\n}\n...\n}",
+            "link": null,
+            "description": "The audited Vaultis a secure staking and rewards management system. While reviewing the logic\nto claim the rewards, we notice current implementation can be improved.\nTo elaborate, we show below the code snippet from the related requestClaim_8135334() func-\ntion. It implements a rather straightforward logic in validating and queuing the user request for\nwithdrawal. However, we notice current implementation makes repeated storage reads of assetsInfo\n.accumulatedReward , which can be optimized with cache. Also, the lastRewardUpdateTime state only\nneeds to be updated once.\n_amount == type ( uint256 ). max),\n12/19 PeckShield Audit Report #: 2024-288Public\nprincipal\nstakedAmount );\nListing 3.1: Vault::requestClaim_8135334()",
+            "severity": "Low",
+            "tag": "Business Logic [4]",
+            "recommendation": "Recommendation Revise the above logic to avoid repeated storaged reads ( assetsInfo.\naccumulatedReward ) and writes ( lastRewardUpdateTime ).",
+            "status": "Status This issue has been ﬁxed in the following commit: 80fe22a."
+        },
+        {
+            "title": "Revisited Denominator in Vault::getCurrentRewardRate()",
+            "code": "// Measure the reward rate as a percentage , and return the numerator and denominator\nfunction getCurrentRewardRate ( address _token ) external view returns ( uint256 ,\nRewardRateState [] memory rewardRateStateArray = rewardRateState [ _token ];\nRewardRateState memory currentRewardRateState = rewardRateStateArray [\n\nreturn ( currentRewardRateState . rewardRate , 100) ;\n}",
+            "link": null,
+            "description": "The ZeroBase protocol has a core Vaultcontract to allow users to stake and claim rewards. In the\nprocess of examining the related getter function to query current reward rate, we notice it returns\nan incorrect denominator.\nInparticular,weshowbelowtheimplementationofthisrelatedgetterroutine,i.e., getCurrentRewardRate\n(). In essence, it is used to query the reward rate as a percentage. Note the returned reward rate\nhas the denominator of 10000, not current 100(line 566).\nuint256 ) {\nrewardRateStateArray . length - 1];\nListing 3.2: Vault::getCurrentRewardRate()",
+            "severity": "Low",
+            "tag": "Business Logic [4]",
+            "recommendation": "Recommendation Revise the above getter to ensure the right denominator is returned.",
+            "status": "Status This issue has been ﬁxed in the following commit: 91d9ff3."
+        },
+        {
+            "title": "Improved Claimable Reward Amount Calculation",
+            "code": "uint256 beginIndex = 0;\nfor ( uint256 i = 0; i < rewardRateLength ; i ++) {\nif ( lastRewardUpdate < rewardRateArray [i]. updatedTime ) {\nbeginIndex = i;\nbreak ;\n}\n}\n\n// b. iterate to the latest -1 reward rate\nuint256 tempLastRewardUpdateTime = lastRewardUpdate ;\nfor ( uint256 i = beginIndex ; i < rewardRateLength ; i ++) {\nif(i == 0) continue ;\n\nuint256 tempElapsedTime = rewardRateArray [i]. updatedTime -\nuint256 tempReward = calculateReward (\ncurrentStakedAmount ,\nrewardRateArray [i - 1]. rewardRate ,\ntempElapsedTime\n);\ntempLastRewardUpdateTime = rewardRateArray [i]. updatedTime ;\nunchecked {\nassetsInfo . accumulatedReward += tempReward ;\n}\n}",
+            "link": null,
+            "description": "As mentioned earlier, ZeroBasehas a core Vaultcontract to allow users to stake and claim rewards. In\nthe process of examining the reward amount calculation, we notice a corner case that can be better\naddressed.\nIn particular, we show below the code snippet of this related routine, i.e., _getClaimableRewards\n(). As the name indicates, it is used to compute the claimable rewards. It comes to our attention\nthat the use of beginIndex is to ﬁnd the corresponding index in the reward rate array based on the\nreward rate at the time of the last stake. In the corner of having beginIndex = 0 , the iteration of\nbeginIndex-1 reward rate will result in an arithmetic underﬂow (line 442). With that, we suggest\nto add the following statement, i.e., if (i==0)continue; . Fortunately, this corner case may not be\ntriggered in current state-modifying callers.\ntempLastRewardUpdateTime ;\n15/19 PeckShield Audit Report #: 2024-288Public\nListing 3.3: Vault::_getClaimableRewards()",
+            "severity": "Low",
+            "tag": "Business Logic [4]",
+            "recommendation": "Recommendation Revise the above routine to properly compute the claimable reward amount.",
+            "status": "Status This issue has been ﬁxed in the following commit: 80fe22a."
+        },
+        {
+            "title": "Trust Issue of Admin Keys",
+            "code": "function transferToCeffu (\naddress _token ,\nuint256 _amount\n) external onlySupportedToken ( _token ) onlyRole ( BOT_ROLE ) {\nrequire ( Utils . MustGreaterThanZero ( _amount ), \" Amount must be greater than zero \");\nrequire ( _amount <= IERC20 ( _token ). balanceOf ( address ( this )), \" Not enough balance \"\n\nIERC20 ( _token ). safeTransfer (ceffu , _amount );\n\nemit CeffuReceive ( _token , ceffu , _amount );\n}\n...\nfunction emergencyWithdraw ( address _token , address _receiver ) external onlyRole (\n// ‘_token ‘ could be not supported , so that we could sweep the tokens which are\nUtils . CheckIsZeroAddress ( _token );\nUtils . CheckIsZeroAddress ( _receiver );\n\nIERC20 ( _token ). safeTransfer ( _receiver , IERC20 ( _token ). balanceOf ( address ( this )));\nemit EmergencyWithdrawal ( _token , _receiver );\n}\n\nfunction pause () external onlyRole ( PAUSER_ROLE ) {\n_pause ();\n}\n\nfunction unpause () external onlyRole ( PAUSER_ROLE ) {\n_unpause ();\n}",
+            "link": null,
+            "description": "In the ZeroBase protocol, there is a privileged account (with the DEFAULT_ADMIN_ROLE role) that plays a\ncritical role in governing and regulating the system-wide operations (e.g., conﬁgure vaults parameter,\nassign roles, and execute privileged operations). It also has the privilege to control or govern the\nﬂow of assets managed by this protocol. Our analysis shows that the privileged account needs to be\nscrutinized. In the following, we examine the privileged account and their related privileged accesses\nin current contracts.\n);\nDEFAULT_ADMIN_ROLE ) {\nsent to this contract accidentally\n16/19 PeckShield Audit Report #: 2024-288Public\nListing 3.4: Example Privileged Functions in the VaultContract\nIf the privileged account is managed by a plain EOA account, this may be worrisome and pose\ncounter-party risk to the exchange users. A multi-sig account could greatly alleviate this concern,\nthough it is still far from perfect. Speciﬁcally, a better approach is to eliminate the administration key\nconcern by transferring the role to a community-governed DAO. In the meantime, a timelock-based\nmechanism can also be considered as mitigation.",
+            "severity": "Medium",
+            "tag": "Security Features [3]",
+            "recommendation": "Recommendation Promptly transfer the privileged account to the intended DAO-like governance\ncontract. All changed to privileged operations may need to be mediated with necessary timelocks.\nEventually, activate the normal on-chain community-based governance life-cycle and ensure the in-\ntended trustless nature and high-quality distributed governance.",
+            "status": "Status This issue has been mitigated as the team has conﬁrmed that these privileged functions"
+        }
+    ]
+}

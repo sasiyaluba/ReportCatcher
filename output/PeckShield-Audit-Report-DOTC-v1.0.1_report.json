@@ -1,0 +1,57 @@
+{
+    "audit_report_name": "",
+    "project_vuln_github": "https://github.com/SwarmMarkets/open-dotc.git/commit/c113613",
+    "project_fixed_github": "",
+    "findings": [
+        {
+            "title": "Improved Gas Eﬃciency in Oﬀer Cancellation in",
+            "code": "function cancelDeposit ( uint256 offerId , address maker ) external onlyDotc returns (\nEscrowDeposit memory offer = escrowDeposits [ offerId ];\n\nif ( offer . depositAsset . amount <= 0) {\nrevert AmountToCancelEqZero ();\n}\n\namountToCancel = offer . depositAsset . amount ;\n\nescrowDeposits [ offerId ]. escrowOfferStatusType = EscrowOfferStatusType .\nescrowDeposits [ offerId ]. depositAsset . amount = 0;\n\n_assetTransfer ( offer . depositAsset , address ( this ), maker , offer . depositAsset .\n\nemit OfferCancelled ( offerId , maker , offer . depositAsset . amount );\n}",
+            "link": null,
+            "description": "In the audited Swam Open dOTC protocol, there is a key DotcEscrowV2 contract that is designed to\ndeposit, withdraw, and manage of assets in the course of trading. While examining the related trade\noﬀer cancellation logic, we notice the cancellation may be revised for improved gas eﬃciency.\nIn the following, we show the code snippet of the related cancelDeposit() routine. This routine\nhas a rather straightforward logic in cancelling an oﬀer. We notice the repeated uses of offer.\ndepositAsset.amount (lines 173,177,182, and 184). And they may be revised to consistently use the\nlocal variable amountToCancel (lines 177).\nuint256 amountToCancel ) {\nOfferCancelled ;\n11/18 PeckShield Audit Report #: 2024-205Public\namount );\nListing 3.1: DotcEscrowV2::cancelDeposit()",
+            "severity": "Low",
+            "tag": "Coding Practices [4]",
+            "recommendation": "Recommendation Revisit the above logic to use the local variable amountToCancel for gas\neﬃciency.",
+            "status": "Status The issue has been ﬁxed by this commit: b847927."
+        },
+        {
+            "title": "Improved Validation on Fee Amount/Receiver Update",
+            "code": "function changeFees ( address _newFeeReceiver , uint256 _feeAmount , uint256 _revShare )\ni f( _revShare > A s s e t H e l p e r . SCALING_FACTOR) {\nrevert I n c o r r e c t P e r c e n t a g e ( _revShare ) ;\n}\n\nf e e R e c e i v e r = _newFeeReceiver ;\n\nfeeAmount = _feeAmount ;\n\nr e v S h a r e P e r c e n t a g e = _revShare ;\n\nemit RevShareSet ( msg.sender , _revShare ) ;\nemit FeesAmountSet ( msg.sender , _feeAmount ) ;\nemit F e e s R e c e i v e r S e t ( msg.sender , _newFeeReceiver ) ;\n}",
+            "link": null,
+            "description": "DeFi protocols typically have a number of system-wide parameters that can be dynamically con-\nﬁgured on demand. The Swam Open dOTC protocol is no exception. Speciﬁcally, if we examine the\nDotcManagerV2 contract, it has deﬁned a number of protocol-wide risk parameters, such as feeAmount\nand revSharePercentage . In the following, we show the corresponding routines that allow for their\nchanges.\nexternal onlyOwner {\nListing 3.2: DotcManagerV2::changeFees()\n12/18 PeckShield Audit Report #: 2024-205Public\nThese parameters deﬁne various aspects of the protocol operation and maintenance and need\nto exercise extra care when conﬁguring or updating them. Our analysis shows the update logic on\nthese parameters can be improved by applying more rigorous sanity checks. Based on the current\nimplementation, certain corner cases may lead to an undesirable consequence. For example, the\nabove routine can be improved to ensure feeReceiver will not be address(0) and _feeAmount will never\nbe larger than 10 ** 27.",
+            "severity": "Low",
+            "tag": "Coding Practices [4]",
+            "recommendation": "Recommendation Validate any changes regarding these system-wide parameters to ensure\nthey fall in an appropriate range.",
+            "status": "Status The issue has been ﬁxed by this commit: 8d19141."
+        },
+        {
+            "title": "Strengthen oﬀerPricingType/TakingOﬀerType Validation in",
+            "code": "function takeOfferFixed ( uint256 offerId , uint256 withdrawalAmountPaid , address\nDotcOffer memory offer = allOffers [ offerId ];\noffer . checkDotcOfferParams ();\noffer . offer . checkOfferParams ();\nif ( withdrawalAmountPaid == 0 withdrawalAmountPaid > offer . withdrawalAsset .\nwithdrawalAmountPaid = offer . withdrawalAsset . amount ;\n}\noffer . withdrawalAsset . checkAssetOwner ( msg . sender , withdrawalAmountPaid );\nuint256 withdrawalAssetAmount = withdrawalAmountPaid ;\n...\n}",
+            "link": null,
+            "description": "To facilitate the trader oﬀer management, Swam Open dOTC has deﬁned a number of types and data\nstructures. While examining two speciﬁc types, i.e., offerPricingType and TakingOfferType , we notice\ntheir enforcement in trade execution can be strengthened.\nIn the following, we shows the code snippet from the related takeOfferFixed() routine. This\nroutine is used to take a ﬁxed price oﬀer. However, current logic does not validate the given oﬀer\n(from the input offerId) is compliant with the indicated oﬀer pricing type, i.e., OfferPricingType.\nFixedPricing . Moreover, current oﬀer also has the so-called TakingOfferType that indicates whether\nthe taker is allowed to take the full amount of assets or not. However, this TakingOfferType type is\nnot enforced. The same issue is also applicable to the takeOfferDynamic() routine.\naffiliate ) external {\namount ) {\n13/18 PeckShield Audit Report #: 2024-205Public\nListing 3.3: DotcV2::takeOfferFixed()",
+            "severity": "Medium",
+            "tag": "Coding Practices [4]",
+            "recommendation": "Recommendation Improve the above-mentioned routines to honor the deﬁned types, i.e.,\nofferPricingType and TakingOfferType .",
+            "status": "Status The issue has been ﬁxed by this commit: 5191565."
+        },
+        {
+            "title": "Trust Issue of Admin Keys",
+            "code": "function changeDotc ( DotcV2 _dotc ) external onlyOwner {\nif ( address ( _dotc ) == address (0) ) {\nrevert ZeroAddressPassed ();\n}\n\ndotc = _dotc ;\nemit DotcAddressSet ( msg . sender , _dotc );\n}\n...\nfunction changeEscrow ( DotcEscrowV2 _escrow ) external onlyOwner {\nif ( address ( _escrow ) == address (0) ) {\nrevert ZeroAddressPassed ();\n}\n\nescrow = _escrow ;\nemit EscrowAddressSet ( msg. sender , _escrow );\n}\n...\nfunction changeDotcInEscrow () external onlyOwner {\nescrow . changeDotc ( dotc );\n}\n...\nfunction changeEscrowInDotc () external onlyOwner {\ndotc . changeEscrow ( escrow );\n}\n...\nfunction changeFees ( address _newFeeReceiver , uint256 _feeAmount , uint256 _revShare )\nif ( _revShare > AssetHelper . SCALING_FACTOR ) {\nrevert IncorrectPercentage ( _revShare );\n}\n\nfeeReceiver = _newFeeReceiver ;\n\nfeeAmount = _feeAmount ;\n\nrevSharePercentage = _revShare ;\n\nemit RevShareSet ( msg . sender , _revShare );\nemit FeesAmountSet ( msg . sender , _feeAmount );\nemit FeesReceiverSet ( msg . sender , _newFeeReceiver );\n}",
+            "link": null,
+            "description": "InSwam Open dOTC , there is a privileged account owner(as well as the controlled operator). This\naccount plays a critical role in governing and regulating the system-wide operations (e.g., conﬁgure\nparameters and update fees). Our analysis shows that this privileged account needs to be scrutinized.\nIn the following, we use the DotcManagerV2 contract as an example and show the representative\nfunctions potentially aﬀected by the privileged account.\n14/18 PeckShield Audit Report #: 2024-205Public\nexternal onlyOwner {\nListing 3.4: Privileged Operations in DotcManagerV2\nWe understand the need of the privileged functions for proper protocol operations, but at the\nsame time the extra power to the owner may also be a counter-party risk to the protocol users.\nTherefore, we list this concern as an issue here from the audit perspective and highly recommend\nmaking these privileges explicit or raising necessary awareness among protocol users.\nIn the meantime, the protocol makes use of the proxy contract to allow for future upgrades. The\nupgrade is a privileged operation, which also falls in this trust issue on the admin key.",
+            "severity": "Medium",
+            "tag": "Security Features [3]",
+            "recommendation": "Recommendation Make the list of extra privileges granted to Dotcexplicit to Whales Market\nusers.",
+            "status": "Status This issue has been mitigated as the team conﬁrms the use of a multi-sig to manage"
+        },
+        {
+            "title": "Suggested FeesReceiverSet Event Generation in",
+            "code": "function initialize ( address _newFeeReceiver ) public initializer {\n__Ownable_init ( msg. sender );\nfeeReceiver = _newFeeReceiver ;\nfeeAmount = 25 * (10 ** 23) ; // Default fee amount\nrevSharePercentage = 8000; // Default revenue share percentage\n}",
+            "link": null,
+            "description": "InEthereum, the eventis an indispensable part of a contract and is mainly used to record a variety\nof runtime dynamics. In particular, when an eventis emitted, it stores the arguments passed in\ntransaction logs and these logs are made accessible to external analytics and reporting tools. Events\ncan be emitted in a number of scenarios. One particular case is when system-wide parameters or\nsettings are being changed. Another case is when tokens are being minted, transferred, or burned.\nInthefollowing, weexaminethe DotcManagerV2 contractandnoticeadditionaleventsmaybeemit-\nted. Speciﬁcally, the following initialize() conﬁgures three important parameters, i.e., feeReceiver ,\nfeeAmount , and revSharePercentage . However, the related events, i.e., FeesReceiverSet ,FeesAmountSet ,\nand RevShareSet , are not emitted accordingly.\nListing 3.5: DotcManagerV2::initialize()",
+            "severity": "Low",
+            "tag": "Coding Practices [4]",
+            "recommendation": "Recommendation Properlyemitthefollowingeventswhentheyareinitialized: FeesReceiverSet\n,FeesAmountSet , and RevShareSet .",
+            "status": "Status The issue has been ﬁxed by this commit: 165f491."
+        }
+    ]
+}

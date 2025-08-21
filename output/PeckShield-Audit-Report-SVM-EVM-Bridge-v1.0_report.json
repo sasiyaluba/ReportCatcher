@@ -1,0 +1,27 @@
+{
+    "audit_report_name": "",
+    "project_vuln_github": "https://github.com/SatoshiVM/svm-evmBridge-audits.git/commit/af4d033",
+    "project_fixed_github": "",
+    "findings": [
+        {
+            "title": "Redundant ReentrancyGuard Inheritance in",
+            "code": "function bridgeOut (\nuint32 dstChainId ,\nuint256 tokenId ,\nuint256 amount ,\naddress dstRecipient ,\naddress payable refundAddress ,\nbytes calldata customData\n)\npublic\npayable\noverride\nwhenNotPaused ( PausedType . BridgeOut )\nnonReentrant\nreturns ( bytes32 txUniqueIdentification )\n{\nTokenInfo memory tokenInfo = tokenIdToInfo [ tokenId ];\n\n// Inputs validation\nrequire ( amount > 0, \" ZERO_AMOUNT \");\nrequire ( dstRecipient != address (0) , \" NULL_RECIPIENT \");\n_checkTokenConfig ( tokenInfo );\n...\n}",
+            "link": null,
+            "description": "The MultiToken Bridge protocol makes good use of a number of reference contracts, such as ERC20,\nSafeERC20 , and ReentrancyGuard , to facilitate its code implementation and organization. For example,\nthe MultiTokenBridge smart contract has so far imported at least ﬁve reference contracts. However,\nwe observe the inclusion of certain unused code or the presence of unnecessary redundancies that\ncan be safely removed.\nFor example, if we examine closely the MultiTokenBridge::bridgeOut() implementation, there is a\nnonReentrant modiﬁer (line 125) with the purpose of safeguarding against possible reentrancy. Our\nanalysis indicates that this routine strictly follows the widely-adopted checks-effects-interactions\npractice, which makes this modiﬁer not actually needed. With its removal, we also notice the\nReentrancyGuard inheritance of MultiTokenBridge becomes unnecessary.\n11/15 PeckShield Audit Report #: 2024-219Public\nListing 3.1: MultiTokenBridge::nonReentrant()",
+            "severity": "Informational",
+            "tag": "Coding Practices [4]",
+            "recommendation": "Recommendation Consider the removal of the redundant code with a simpliﬁed, consistent\nimplementation.",
+            "status": "Status The issue has been conﬁrmed."
+        },
+        {
+            "title": "Trust Issue of Admin Keys",
+            "code": "function fixTokenConfig ( uint256 tokenId ) external onlyOwner {\n// Can only fix configs for existing tokenId , i.e. token exists and the config\nrequire (\ntokenIdToInfo [ tokenId ]. token != address (0) &&\n! tokenIdToInfo [ tokenId ]. isConfigFixed ,\n\" INVALID_TOKEN_ID \"\n);\n\ntokenIdToInfo [ tokenId ]. isConfigFixed = true ;\n}\n\n/**\n* @notice In case of an incorrect token configuration , the owner can set a new\n* @param tokenId The globally unique token Id\n* @param isNativeAsset Indicates whether the token is a native asset ( lock & unlock\n* @param isGasToken Indicates whether the token is a gas token\n* @param token The address of the token\n* @param commonDecimal The globally shared decimal , used for the cross - chain\n*/\nfunction setNewTokenId (\nuint256 tokenId ,\nbool isNativeAsset ,\nbool isGasToken ,\naddress token ,\nuint8 commonDecimal\n) external onlyOwner {\n...\n}",
+            "link": null,
+            "description": "InMultiToken Bridges , there is a privileged owneraccount that plays a critical role in governing\nand regulating the system-wide operations (e.g., conﬁgure various parameters and pause/unpause\nbridges). It also has the privilege to control or govern the ﬂow of assets managed by this protocol.\nOur analysis shows that the privileged account needs to be scrutinized. In the following, we examine\nthe privileged account and the related privileged accesses in current contracts.\nis not fixed\n12/15 PeckShield Audit Report #: 2024-219Public\ntoken Id with the correct configuration\nor mint & burn )\nconversion\nListing 3.2: Example Privileged Functions in MultiTokenBridge\nNote that if the privileged owneraccount is a plain EOA account, this may be worrisome and pose\ncounter-party risk to the exchange users. A multi-sig account could greatly alleviate this concern,\nthough it is still far from perfect. Speciﬁcally, a better approach is to eliminate the administration key\nconcern by transferring the role to a community-governed DAO. In the meantime, a timelock-based\nmechanism can also be considered as mitigation.",
+            "severity": "Medium",
+            "tag": "Security Features [3]",
+            "recommendation": "Recommendation Promptly transfer the privileged account to the intended DAO-like governance\ncontract. All changed to privileged operations may need to be mediated with necessary timelocks.\nEventually, activate the normal on-chain community-based governance life-cycle and ensure the in-\ntended trustless nature and high-quality distributed governance.",
+            "status": "StatusThis issue has been mitigated as the team makes use of a multisig to act as the privileged"
+        }
+    ]
+}

@@ -1,0 +1,77 @@
+{
+    "audit_report_name": "",
+    "project_vuln_github": "https://github.com/IronFinance/iron-lend.git/commit/f9a6698",
+    "project_fixed_github": "",
+    "findings": [
+        {
+            "title": "Adjusted blocksPerYear Constant in Interest Model",
+            "code": "seconds per block, which should be 2seconds per block on Polygon.\ncontract BaseJumpRateModelV2 {\nusing SafeMath for uint ;\n\nevent NewInterestParams ( uint baseRatePerBlock , uint multiplierPerBlock , uint\n\n/**\n* @notice The address of the owner , i.e. the Timelock contract , which can update\n*/\naddress public owner ;\n\n/**\n* @notice The approximate number of blocks per year that is assumed by the interest\n*/\nuint public constant blocksPerYear = 10512000;\n\n/**\n* @notice The multiplier of utilization rate that gives the slope of the interest\n*/\nuint public multiplierPerBlock ;\n...\n}",
+            "link": null,
+            "description": "As mentioned earlier, the Iron Lend protocol is heavily forked from Compound. Within the audited\ncodebase, there is a contract BaseJumpRateModelV2 , which, as the name indicates, is designed to\nprovide a base interest rate model. While examining the speciﬁc interest rate implementation, we\nnotice an issue that may aﬀect the computed interest rate.\nTo elaborate, we show below the BaseJumpRateModelV2 contract. It deﬁnes a constant state\nvariable blocksPerYear the represents “the approximate number of blocks per year that is assumed by\nthe interest rate model”. It comes to our attention that the computation assumes the block time of\njumpMultiplierPerBlock , uint kink );\nparameters directly\nrate model\n11/25 PeckShield Audit Report #: 2021-243Public\nrate\nListing 3.1: The BaseJumpRateModelV2 Contract",
+            "severity": "Low",
+            "tag": "Business Logic [7]",
+            "recommendation": "Recommendation Revise the above constant state blocksPerYear = 15768000 to apply the right\nblock production time.",
+            "status": "Status The issue has been ﬁxed on the live contract with the 2:5sblock time."
+        },
+        {
+            "title": "Non ERC20-Compliance Of RToken",
+            "code": "",
+            "link": null,
+            "description": "",
+            "severity": "Medium",
+            "tag": "Coding Practices [6]",
+            "recommendation": "Recommendation Revise the RTokenimplementation to ensure its ERC20-compliance.\nStatus This issue has been conﬁrmed. Considering that this is part of the original Compound\ncode base, the team decides to leave it as is to minimize the diﬀerence from the original Compound\nand reduce the risk of introducing bugs as a result of changing the behavior.\n13/25 PeckShield Audit Report #: 2021-243Public\nTable 3.2: Key State-Changing Functions Deﬁned in The ERC20 Speciﬁcation",
+            "status": "Item Description Status"
+        },
+        {
+            "title": "Possible Front-running For Unintended Payment In",
+            "code": "function repayBorrowFresh ( address payer , address borrower , uint repayAmount )\n/* Fail if repayBorrow not allowed */\nuint allowed = ironController . repayBorrowAllowed ( address ( this ), payer , borrower ,\nif ( allowed != 0) {\nreturn ( failOpaque ( Error . IRON_CONTROLLER_REJECTION , FailureInfo .\n}\n/* Verify market ’s block number equals current block number */\nif ( accrualBlockNumber != getBlockNumber ()) {\nreturn ( fail ( Error . MARKET_NOT_FRESH , FailureInfo .\n}\nRepayBorrowLocalVars memory vars ;\n/* We remember the original borrowerIndex for verification purposes */\nvars . borrowerIndex = accountBorrows [ borrower ]. interestIndex ;\n/* We fetch the amount the borrower owes , with accumulated interest */\n( vars . mathErr , vars . accountBorrows ) = borrowBalanceStoredInternal ( borrower );\nif ( vars . mathErr != MathError . NO_ERROR ) {\nreturn ( failOpaque ( Error . MATH_ERROR , FailureInfo .\n}\n/* If repayAmount == -1, repayAmount = accountBorrows */\nif ( repayAmount == uint ( -1)) {\nvars . repayAmount = vars . accountBorrows ;\n} else {\nvars . repayAmount = repayAmount ;\n}\n// ///////////////////////\n// EFFECTS & INTERACTIONS\n// (No safe failures beyond this point )\n/*\n* We call doTransferIn for the payer and the repayAmount\n* Note : The RToken must handle variations between ERC -20 and ETH underlying .\n* On success , the RToken holds an additional repayAmount of cash .\n* doTransferIn reverts if anything goes wrong , since we can ’t be sure if side\n* it returns the amount actually transferred , in case of a fee .\n*/\nvars . actualRepayAmount = doTransferIn (payer , vars . repayAmount );\n/*\n* We calculate the new borrower and total borrow balances , failing on underflow\n* accountBorrowsNew = accountBorrows - actualRepayAmount\n* totalBorrowsNew = totalBorrows - actualRepayAmount\n*/\n( vars . mathErr , vars . accountBorrowsNew ) = subUInt ( vars . accountBorrows , vars .\nrequire ( vars . mathErr == MathError . NO_ERROR , \"\n( vars . mathErr , vars . totalBorrowsNew ) = subUInt ( totalBorrows , vars .\nrequire ( vars . mathErr == MathError . NO_ERROR , \"\n/* We write the previously calculated values into storage */\naccountBorrows [ borrower ]. principal = vars . accountBorrowsNew ;\naccountBorrows [ borrower ]. interestIndex = borrowIndex ;\ntotalBorrows = vars . totalBorrowsNew ;\n/* We emit a RepayBorrow event */\nemit RepayBorrow (payer , borrower , vars . actualRepayAmount , vars . accountBorrowsNew\n/* We call the defense hook */\n// unused function\n// ironController . repayBorrowVerify ( address ( this ), payer , borrower , vars .\nreturn ( uint ( Error . NO_ERROR ), vars . actualRepayAmount );\n}",
+            "link": null,
+            "description": "The Iron Lend protocol is in essence an over-collateralized lending pool that has the lending func-\ntionality and supports a number of normal lending functionalities for supplying and borrowing users,\ni.e., mint()/redeem() and borrow()/repay() . In the following, we examine one speciﬁc functionality,\ni.e., repay().\nTo elaborate, we show below the core routine repayBorrowFresh() that actually implements the\nmainlogicbehindthe repay()routine. Thisroutineallowsforrepayingpartialorfullcurrentborrowing\nbalance. It is interesting to note that the Iron Lend protocol supports the payment on behalf of\nanother borrowing user (via repayBorrowBehalf() ). And the repayBorrowFresh() routine supports the\ncorner case when the given amount is larger than the current borrowing balance. In this corner case,\nthe protocol assumes the intention for a full repayment.\ninternal returns (uint , uint ) {\n15/25 PeckShield Audit Report #: 2021-243Public\nrepayAmount );\nREPAY_BORROW_IRON_CONTROLLER_REJECTION , allowed ), 0);\nREPAY_BORROW_FRESHNESS_CHECK ), 0);\nREPAY_BORROW_ACCUMULATED_BALANCE_CALCULATION_FAILED , uint ( vars . mathErr ))\n, 0);\neffects occurred .\n:\n16/25 PeckShield Audit Report #: 2021-243Public\nactualRepayAmount );\nREPAY_BORROW_NEW_ACCOUNT_BORROW_BALANCE_CALCULATION_FAILED \");\nactualRepayAmount );\nREPAY_BORROW_NEW_TOTAL_BALANCE_CALCULATION_FAILED \");\n, vars . totalBorrowsNew );\nactualRepayAmount , vars . borrowerIndex );\nListing 3.2: RToken::repayBorrowFresh()\nThis is a reasonable assumption, but our analysis shows this assumption may be taken advantage\noftolaunchafront-running borrow()operation, resultinginahigherborrowingbalanceforrepayment.\nTo avoid this situation, it is suggested to disallow the repayment amount of *1to imply the full\nrepayment. In fact, it is always suggested to use the exact payment amount in the repayBorrowBehalf\n()case.",
+            "severity": "Low",
+            "tag": "Time and State [8]",
+            "recommendation": "Recommendation Revisit the generous assumption of using repayment amount of *1as the\nindication of full repayment.",
+            "status": "Status This issue has been conﬁrmed. Considering the given amount is the choice from the"
+        },
+        {
+            "title": "Improved Reward Management in grantRewardInternal()",
+            "code": "function grantRewardInternal ( address user , uint amount ) internal returns ( uint ) {\nif ( amount == 0) {\nreturn 0;\n}\nIRewardToken reward = IRewardToken ( getRewardAddress ());\nreward . mint (user , amount );\nreturn 0;\n}",
+            "link": null,
+            "description": "The Iron Lend has followed the same incentive mechanism as Compound to reward protocol users,\neither borrowers or lenders. However, one change made in Iron Lend is to directly mint reward token\ninstead of transfers reward tokens to claimers.\nTo elaborate, we show below the grantRewardInternal() routine in IronController . This routine\nis designed to directly mint the reward amount to the claimer. As a security precaution, we would\nlike to suggest to ensure the minted amount is within the intended range. This precaution may come\nhandy to better regulate the total supply of reward tokens. Note this extra check is possible since\nboth the reward rate and the elapsed time are readily available for reward calculation.\nListing 3.3: IronController::grantRewardInternal()",
+            "severity": "Undetermined",
+            "tag": "Business Logic [7]",
+            "recommendation": "Recommendation Add an extra layer of protection to ensure the reward tokens are minted\naccording to the intended speed.",
+            "status": "Status The issue has been ﬁxed by having the logic inside the reward token contract to prevent"
+        },
+        {
+            "title": "Consistency in IronController Setters",
+            "code": "/**\n* @notice Sets the closeFactor used when liquidating borrows\n* @dev Admin function to set closeFactor\n* @param newCloseFactorMantissa New close factor , scaled by 1 e18\n* @return uint 0= success , otherwise a failure\n*/\nfunction _setCloseFactor ( uint newCloseFactorMantissa ) external returns ( uint ) {\n// Check caller is admin\nrequire ( msg . sender == admin , \" only admin can set close factor \");\n\nuint oldCloseFactorMantissa = closeFactorMantissa ;\ncloseFactorMantissa = newCloseFactorMantissa ;\nemit NewCloseFactor ( oldCloseFactorMantissa , closeFactorMantissa );\n\nreturn uint ( Error . NO_ERROR );\n}",
+            "link": null,
+            "description": "The Iron Lend is heavily forked from Compound and shares the same key components, such as the\nprotocol-wide controller. This controller acts as the gatekeeper to validate various operations, in-\ncluding mint(),redeem(),borrow(),repay(),liquidate() , and transfer() . While examining this\ncontroller, we notice one speciﬁc setter that can be improved.\nTo elaborate, we show below the _setCloseFactor() routine. This setter is designed to conﬁgure\nthe closeFactor , a protocol-wide parameter used when a borrow position is liquidated. It comes to\nour attention this setter is diﬀerent from others in the possibility of reverting the transaction when\nthe caller is not the authorized admin. Note other setters have been designed to gracefully return\na failure when the caller is not authorized. For consistency, we also suggest to gracefully return a\nfailure as well instead of reverting the current transaction for unauthorized callers.\nListing 3.4: IronController::_setCloseFactor()",
+            "severity": "Low",
+            "tag": "Coding Practices [6]",
+            "recommendation": "Recommendation Ensure the consistency in current setters by gracefully returning a failure\ninformation when an error occurs.",
+            "status": "Status This issue has been conﬁrmed. Considering that this is part of the original Compound"
+        },
+        {
+            "title": "Redundant State/Code Removal",
+            "code": "struct MintLocalVars {\nError err ;\nMathError mathErr ;\nuint exchangeRateMantissa ;\nuint mintTokens ;\nuint totalSupplyNew ;\nuint accountTokensNew ;\nuint actualMintAmount ;\n}\nrespectively)",
+            "link": null,
+            "description": "The Iron Lend protocol makes good use of a number of reference contracts, such as ERC20,SafeBEP20\n,SafeMath, and Address, to facilitate its code implementation and organization. For example, the\nIronController smart contract has so far imported at least ﬁve reference contracts. However, we\nobserve the inclusion of certain unused code or the presence of unnecessary redundancies that can\nbe safely removed.\nFor example, if we examine closely the RTokencontract, there are a number of local variables\nthat are deﬁned, but not used. Examples include the errﬁeld in the deﬁned MintLocalVars and\nRedeemLocalVars structures.\nListing 3.5: RToken::MintLocalVars\nInaddition,the _acceptAdmin() routineinboth IronDelegateController and RTokencanbeimproved\nby removing the following redundant condition validation: msg.sender == address(0) (at lines 110and",
+            "severity": "Informational",
+            "tag": "Coding Practices [6]",
+            "recommendation": "Recommendation Consider the removal of the redundant state (or code) with a simpliﬁed,\nconsistent implementation.",
+            "status": "Status This issue has been conﬁrmed."
+        },
+        {
+            "title": "Interface Inconsistency Between RErc20 And REther",
+            "code": "/**\n* @notice Sender repays their own borrow\n* @param repayAmount The amount to repay\n* @return uint 0= success , otherwise a failure ( see ErrorReporter . sol for details )\n*/\nfunction repayBorrow ( uint repayAmount ) external returns ( uint ) {\n( uint err ,) = repayBorrowInternal ( repayAmount );\nreturn err ;\n}\n/**\n* @notice Sender repays their own borrow\n* @dev Reverts upon any failure\n*/\nfunction repayBorrow () external payable {\n( uint err ,) = repayBorrowInternal (msg . value );\nrequireNoError (err , \" repayBorrow failed \");\n}",
+            "link": null,
+            "description": "As mentioned in Section 3.2, each asset supported by the Iron Lend protocol is integrated through\na so-called RTokencontract, which is an ERC20 compliant representation of balances supplied to\nthe protocol. And RTokens are the primary means of interacting with the Iron Lend protocol when a\nuser wants to mint(),redeem(),borrow(),repay(),liquidate() , or transfer() . Moreover, there are\ncurrently two types of RTokens:RErc20and REther. Both types expose the ERC20 interface and they\nwrap an underlying ERC20asset and Ether/Matic , respectively.\nWhile examining these two types, we notice their interfaces are surprisingly diﬀerent. Using the\nreplayBorrow() function as an example, the RErc20type returns an error code while the REthertype\nsimply reverts upon any failure. The similar inconsistency is also present in other routines, including\nrepayBorrowBehalf() ,mint(), and liquidateBorrow() .\nListing 3.6: RErc20::repayBorrow()\nListing 3.7: REther::repayBorrow()\nIt is also worth mentioning that the RErc20type supports _addReserves while the REthertype does\nnot.\n21/25 PeckShield Audit Report #: 2021-243Public",
+            "severity": "Low",
+            "tag": "Coding Practices [6]",
+            "recommendation": "Recommendation Ensure the consistency between these two types: RErc20and REther.",
+            "status": "Status This issue has been conﬁrmed. Considering that this is part of the original Compound"
+        }
+    ]
+}

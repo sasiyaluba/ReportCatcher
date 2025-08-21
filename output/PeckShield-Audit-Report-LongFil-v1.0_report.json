@@ -1,0 +1,37 @@
+{
+    "audit_report_name": "",
+    "project_vuln_github": "https://github.com/longﬁl/long-voucher.git/commit/436cf37",
+    "project_fixed_github": "https://github.com/longﬁl/long-voucher.git/commit/3c3049b",
+    "findings": [
+        {
+            "title": "Possible Denial-of-Service in ERC3525",
+            "code": "function _clearApprovedValues ( uint256 tokenId_ ) internal virtual {\nTokenData storage tokenData = _allTokens [ _allTokensIndex [ tokenId_ ]];\nuint256 length = tokenData . valueApprovals . length ;\nfor ( uint256 i = 0; i < length ; i ++) {\naddress approval = tokenData . valueApprovals [i];\ndelete _approvedValues [ tokenId_ ][ approval ];\n}\ndelete tokenData . valueApprovals ;\n}",
+            "link": null,
+            "description": "The LongFILprotocol makes use of the ERC3525speciﬁcation to accommodate the semi-fungible\nnature of the voucher tokens, which is a new type of digital asset with various characteristics. While\nexamining the underlying ERC3525implementation, we notice it may exhibit an unbounded loop to\ncause out-of-gas issue.\nTo elaborate, we show below the related _clearApprovedValues() routine. As the name indicates,\nthis routine clears the approved values for the given tokenId. However, it comes to our attention\nthat the internal for-loop may be unbounded as the tokenData.valueApprovals.length can be manip-\nulated by an untrusted user. Note that another routine _approveValue() shares the same issue. The\nunbounded loop may cause issues in (unlikely) cases for voucher transfers and approvals.\nListing 3.1: ERC3525::_clearApprovedValues()\n11/16 PeckShield Audit Report #: 2023-090Conﬁdential",
+            "severity": "Low",
+            "tag": "Coding Practices [4]",
+            "recommendation": "Recommendation Revise the above logic to avoid the use of unbounded loops for token\napprovals and transfers.",
+            "status": "Status The issue has been conﬁrmed."
+        },
+        {
+            "title": "Improved Generation With Intended Events",
+            "code": "function bind ( address referrer , uint8 v, bytes32 r, bytes32 s) external {\nrequire ( isReferrer ( referrer ), \" missing qualification \");\naddress referral = ECDSAUpgradeable . recover (\n_hashTypedDataV4 (\nkeccak256 ( abi . encode ( RECOMMENDATION_TYPEHASH , referrer ))\n),\nv,\nr,\ns\n);\nrequire ( referrer != referral , \" illegal referral \");\nrequire (! _existsReferralData ( referral ), \" already bind \");\n// update storage\nReferralData storage recommendation = _referralReferralData [ referral ];\nrecommendation . referrer = referrer ;\nrecommendation . bindAt = block . number ;\nemit Bind ( referral , referrer , block . number );\n}",
+            "link": null,
+            "description": "InEthereum, the eventis an indispensable part of a contract and is mainly used to record a variety\nof runtime dynamics. In particular, when an eventis emitted, it stores the arguments passed in\ntransaction logs and these logs are made accessible to external analytics and reporting tools. Events\ncan be emitted in a number of scenarios. One particular case is when system-wide parameters or\nsettings are being changed. Another case is when tokens are being minted, transferred, or burned.\nIn the following, we use the Recommendation contract as an example. This contract has a public\nfunction that is used to bind a speciﬁc referrer. While examining the event that reﬂects the referrer\nbinding, we notice the emitted event contains incorrect information. Speciﬁcally, the Bindevent is\ndeﬁned as event Bind(address indexed referrer, address referral, uint256 atBlock) with referrer\nand referral as the ﬁrst and second argument accordingly. However, the resulting event is emitted\nwith these two arguments out of order.\n12/16 PeckShield Audit Report #: 2023-090Conﬁdential\nListing 3.2: Recommendation::bind()",
+            "severity": "Low",
+            "tag": "Coding Practices [4]",
+            "recommendation": "Recommendation Properly emit the respective event when a referrer is being binded.",
+            "status": "Status This issue has been ﬁxed in the following commit: 3c3049b."
+        },
+        {
+            "title": "Trust Issue of Admin Keys",
+            "code": "function setInterestRate (\nuint256 productId ,\naddress interestRate_\n) external onlyRole ( OPERATOR_ROLE ) {\nrequire ( interestRate_ != address (0) , Errors . ZERO_ADDRESS );\n_requireExistsProduct ( productId );\n\nProductParameters storage parameters = _allProducts [ _allProductsIndex [ productId\nrequire (\nblock . number < parameters . beginSubscriptionBlock\nblock . number >= parameters . endSubscriptionBlock ,\nErrors . INVALID_PRODUCT_STAGE\n);\n\naddress oldInterestRate = address ( parameters . interestRate );\nparameters . interestRate = IInterestRate ( interestRate_ );\n\nemit InterestRateChanged ( productId , oldInterestRate , interestRate_ );\n}\n\nfunction setRecommendationCenter ( address recommendationCenter_ ) external onlyRole (\nrequire ( recommendationCenter == address (0) , Errors . RECOMMENDATION_CENTER );\nrequire ( recommendationCenter_ != address (0) , Errors . ZERO_ADDRESS );\n\n// test\nIRecommendationCenter ( recommendationCenter_ ). beforeEquitiesTransfer ( address ( this\n\n// set storage\nrecommendationCenter = recommendationCenter_ ;\n\nemit SetRecommendationCenter ( recommendationCenter_ );\n}",
+            "link": null,
+            "description": "In the LongFILprotocol, there is a privileged owneraccount that plays a critical role in governing\nand regulating the system-wide operations (e.g., conﬁgure protocol parameters and assign various\nroles). In the following, we use the ProductCenter contract as an example and show the representative\nfunctions potentially aﬀected by the privileges of the owner.\n]]. parameters ;\n13/16 PeckShield Audit Report #: 2023-090Conﬁdential\nADMIN_ROLE ) {\n), 0, address (0) , address (0) , 0, 0, 0);\nListing 3.3: Example Privileged Operations in the ProductCenter Contract\nWe understand the need of the privileged functions for contract maintenance, but at the same\ntime the extra power to the privileged account may also be a counter-party risk to the protocol users.\nIt is worrisome if the privileged account is a plain EOA account. Note that a multi-sig account could\ngreatly alleviate this concern, though it is still far from perfect. Speciﬁcally, a better approach is to\neliminate the administration key concern by transferring the role to a community-governed DAO.",
+            "severity": "Medium",
+            "tag": "Security Features [3]",
+            "recommendation": "Recommendation Promptly transfer the privileged accounts to the intended DAO-like gov-\nernance contract. All changed to privileged operations may need to be mediated with necessary\ntimelocks. Eventually, activate the normal on-chain community-based governance life-cycle and en-\nsure the intended trustless nature and high-quality distributed governance.",
+            "status": "Status This issue has been conﬁrmed and the team plans to use a multi-sig to manage the"
+        }
+    ]
+}

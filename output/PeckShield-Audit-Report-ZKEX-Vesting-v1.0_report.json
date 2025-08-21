@@ -1,0 +1,27 @@
+{
+    "audit_report_name": "",
+    "project_vuln_github": "https://github.com/ZKEX/token-vesting.git/commit/3efcfd0",
+    "project_fixed_github": "https://github.com/ZKEX/token-vesting.git/commit/2cfabd4",
+    "findings": [
+        {
+            "title": "Improved Validation of Function Arguments",
+            "code": "function createVestingSchedule (\nuint256 _scheduleId ,\naddress payable _beneficiary ,\nuint256 _amountTotal ,\nuint256 _tgeAmount ,\nuint256 _cliffDuration ,\nuint256 _cliffAmount ,\nuint256 _vestingInterval ,\nuint256 _vestingRound\n) external onlyOwner {\nrequire (! vestingSchedules [ _scheduleId ]. created , \" TokenVesting : schedule created \"\nrequire ( _beneficiary != address (0) , \" TokenVesting : beneficiary must be non - zero\nrequire ( _amountTotal > 0, \" TokenVesting : amount must be > 0\");\nrequire ( getRemainingAmount () >= _amountTotal , \" TokenVesting : insufficient tokens\nrequire ( tge >= 0, \" TokenVesting : must set tge time \");\nrequire ( _amountTotal >= _tgeAmount + _cliffAmount , \" TokenVesting : cannot exceed\nif ( _vestingInterval == 0) {\nrequire ( _amountTotal == _tgeAmount + _cliffAmount , \" TokenVesting : cannot\n} else {\nrequire ( _vestingRound != 0, \" TokenVesting : vesting interval must non - zero \");\n}\n\nvestingSchedules [ _scheduleId ] = VestingSchedule (\ntrue ,\n_beneficiary ,\n_amountTotal ,\n_tgeAmount ,\n_cliffDuration ,\n_cliffAmount ,\n_vestingInterval ,\n_vestingRound ,\n0,\nfalse\n);\n\nvestingSchedulesTotalAmount = vestingSchedulesTotalAmount + _amountTotal ;\n}",
+            "link": null,
+            "description": "DeFiprotocolstypicallyhaveanumberofsystem-wideparametersthatcanbedynamicallyconﬁgured\non demand. The TokenVesting contract is no exception. Speciﬁcally, if we examine the audited\ncontract, it has deﬁned a number of risk parameters for each vesting schedule, such as tgeAmount\n,cliffDuration ,vestingInterval , and vestingRound . In the following, we show the corresponding\nroutine to create a new vesting schedule.\n);\naddress \");\n\");\n11/16 PeckShield Audit Report #: 2024-156Public\namount total \");\nremaining token \");\nListing 3.1: TokenVesting::createVestingSchedule()\nThese parameters deﬁne various aspects of the vesting schedules and need to exercise extra care\nwhen conﬁguring or updating them. Our analysis shows the update logic on these parameters can be\nimproved by applying more rigorous sanity checks. For example, the above vesting schedule creation\ncan be improved by enforcing require(tge > 0) , not current require(tge >= 0) (line 97).",
+            "severity": "Low",
+            "tag": "Coding Practices [4]",
+            "recommendation": "Recommendation Validate any changes regarding these parameters to ensure a new vesting\nschedule is properly created.",
+            "status": "Status The issue has been ﬁxed by this commit: 2cfabd4."
+        },
+        {
+            "title": "Trust Issue of Admin Keys",
+            "code": "function updateTge ( uint256 _tge ) external onlyOwner {\nrequire ( _tge >= tge , \" TokenVesting : cannot turn back TGE time \");\ntge = _tge ;\n}\n\n/**\n* @notice Creates a new vesting schedule for a beneficiary .\n*/\nfunction createVestingSchedule (\nuint256 _scheduleId ,\naddress payable _beneficiary ,\nuint256 _amountTotal ,\nuint256 _tgeAmount ,\nuint256 _cliffDuration ,\nuint256 _cliffAmount ,\nuint256 _vestingInterval ,\nuint256 _vestingRound\n) external onlyOwner {...}\n\n/**\n* @notice Revokes the vesting schedule for given identifier .\n* @param _scheduleId the vesting schedule identifier\n*/\nfunction revoke ( uint256 _scheduleId ) external onlyOwner onlyNotRevoked ( _scheduleId )",
+            "link": null,
+            "description": "In the TokenVesting contract, there is a privileged owneraccount that plays a critical role in governing\nand regulating the vesting-wide operations (e.g., create/revoke a vesting schedule and update TGE).\nIt also has the privilege to control or govern the ﬂow of assets managed by this contract. Our analysis\nshows that the privileged account needs to be scrutinized. In the following, we examine the privileged\naccount and the related privileged accesses in current contracts.\n{...}\nListing 3.2: Example Privileged Functions in TokenVesting\nNote that if the privileged owneraccount is a plain EOAaccount, this may be worrisome and pose\ncounter-party risk to the exchange users. A multi-sig account could greatly alleviate this concern,\nthough it is still far from perfect. Speciﬁcally, a better approach is to eliminate the administration key\n13/16 PeckShield Audit Report #: 2024-156Public\nconcern by transferring the role to a community-governed DAO. In the meantime, a timelock-based\nmechanism can also be considered as mitigation.",
+            "severity": "Medium",
+            "tag": "Security Features [3]",
+            "recommendation": "Recommendation Promptly transfer the privileged account to the intended DAO-like governance\ncontract. All changed to privileged operations may need to be mediated with necessary timelocks.\nEventually, activate the normal on-chain community-based governance life-cycle and ensure the in-\ntended trustless nature and high-quality distributed governance.",
+            "status": "Status This issue has been resolved as the team conﬁrms it is part of the vesting design."
+        }
+    ]
+}

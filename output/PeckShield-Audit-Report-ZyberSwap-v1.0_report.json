@@ -1,0 +1,27 @@
+{
+    "audit_report_name": "",
+    "project_vuln_github": "https://github.com/Zyberswap-Arbitrum/zyberswap-contracts.git/commit/2395365",
+    "project_fixed_github": "https://github.com/Zyberswap-Arbitrum/zyberswap-contracts.git/commit/97838aa",
+    "findings": [
+        {
+            "title": "Improved Logic in Dividends::enableDistributedToken()",
+            "code": "-384).\nfunction enableDistributedToken ( address token ) external onlyOwner {\nDividendsInfo storage dividendsInfo_ = dividendsInfo [ token ];\nrequire (\ndividendsInfo_ . lastUpdateTime == 0\ndividendsInfo_ . distributionDisabled ,\n\" enableDistributedToken : Already enabled dividends token \"\n);\nrequire (\n_distributedTokens . length () < MAX_DISTRIBUTED_TOKENS ,\n\" enableDistributedToken : too many distributedTokens \"\n);\n// initialize lastUpdateTime if never set before\nif ( dividendsInfo_ . lastUpdateTime == 0) {\ndividendsInfo_ . lastUpdateTime = _currentBlockTimestamp ();\n}\n// initialize cycleDividendsPercent to the minimum if never set before\nif ( dividendsInfo_ . cycleDividendsPercent == 0) {\ndividendsInfo_\n. cycleDividendsPercent = DEFAULT_CYCLE_DIVIDENDS_PERCENT ;\n}\ndividendsInfo_ . distributionDisabled = false ;\n_distributedTokens . add ( token );\nemit DistributedTokenEnabled ( token );\n}",
+            "link": null,
+            "description": "The ZyberSwap protocolhasabuilt-in Dividends contracttodistributedividendstousersthatallocated\nsZYBto this Dividends contract. The dividends can be distributed in the form of one or more tokens.\nWhile examining the logic to enable a previously disabled distribution token, we notice the current\nimplementation can be improved.\nTo elaborate, we show below the implementation of the related enableDistributedToken() routine.\nWhen a previously disabled distribution token is re-enabled, if the number of current distribution to-\nkens is equal to MAX_DISTRIBUTED_TOKENS , the re-enabling may not be successful, which is inconsistent\nwiththedesign. Infact,the MAX_DISTRIBUTED_TOKENS enforcementcanbeimprovedasfollows: require(\n_distributedTokens.length()- dividendsInfo_.distributionDisabled?1:0 < MAX_DISTRIBUTED_TOKENS); (lines\n11/15 PeckShield Audit Report #: 2023-113Public\nListing 3.1: Dividends::enableDistributedToken()",
+            "severity": "Low",
+            "tag": "Business Logic [4]",
+            "recommendation": "Recommendation Improve the above enableDistributedToken() logic to resolve the corner case\nof re-enabling a previously disabled distribution token.",
+            "status": "Status This issue has been resolved in the following commit: 97838aa."
+        },
+        {
+            "title": "Trust Issue of Admin Keys",
+            "code": "/**\n* @dev Emergency withdraw token ’s balance on the contract\n*/\nfunction emergencyWithdraw ( IERC20 token ) public nonReentrant onlyOwner {\nuint256 balance = token . balanceOf ( address ( this ));\nrequire ( balance > 0, \" emergencyWithdraw : token balance is null \");\n_safeTokenTransfer (token , msg . sender , balance );\n}\n\n/**\n* @dev Emergency withdraw all dividend tokens ’ balances on the contract\n*/\nfunction emergencyWithdrawAll () external nonReentrant onlyOwner {\nfor ( uint256 index = 0; index < _distributedTokens . length (); ++ index ) {\nemergencyWithdraw ( IERC20 ( _distributedTokens .at( index )));\n}\n}",
+            "link": null,
+            "description": "In the ZyberSwap protocol, there is a privileged owneraccount that plays a critical role in governing\nand regulating the system-wide operations (e.g., emergency withdrawal and distribution token ad-\njustment). It also has the privilege to control or govern the ﬂow of assets managed by this protocol.\nOur analysis shows that the privileged account needs to be scrutinized. In the following, we examine\nthe privileged account and their related privileged accesses in current contracts.\n12/15 PeckShield Audit Report #: 2023-113Public\nListing 3.2: Example Privileged Opeations in Dividends\nWe understand the need of the privileged functions for proper contract operations, but at the\nsame time the extra power to these privileged accounts may also be a counter-party risk to the\ncontract users. Therefore, we list this concern as an issue here from the audit perspective and highly\nrecommend making these privileges explicit or raising necessary awareness among protocol users.",
+            "severity": "Medium",
+            "tag": "Security Features [3]",
+            "recommendation": "Recommendation Promptly transfer the privileged account to the intended DAO-like governance\ncontract. All changed to privileged operations may need to be mediated with necessary timelocks.\nEventually, activate the normal on-chain community-based governance life-cycle and ensure the in-\ntended trustless nature and high-quality distributed governance.",
+            "status": "Status The team has conﬁrmed that the admin keys will be run behind by a timelock."
+        }
+    ]
+}

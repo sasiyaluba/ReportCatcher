@@ -1,0 +1,37 @@
+{
+    "audit_report_name": "",
+    "project_vuln_github": "https://github.com/airswap/airswap-protocols.git/commit/bcd4c48",
+    "project_fixed_github": "https://github.com/airswap/airswap-protocols.git/commit/6ede424",
+    "findings": [
+        {
+            "title": "Repeated available() Calculation Avoidance in Staking",
+            "code": "function _unstake ( address _account , uint256 _amount ) private {\nStake storage _selected = stakes [ _account ];\nif ( _amount > available ( _account )) revert AmountInvalid ( _amount );\nuint256 nowAvailable = available ( _account );\n_selected . balance = _selected . balance - _amount ;\n_selected . timestamp = Math . min (\nblock . timestamp -\n(((10000 - ((10000 * _amount ) / nowAvailable )) *\n( block . timestamp - _selected . timestamp )) / 10000) ,\n_selected . maturity\n);\nstakingToken . safeTransfer ( _account , _amount );\nemit Transfer ( _account , address (0) , _amount );\n}",
+            "link": null,
+            "description": "The AirSwapprotocol curates a peer-to-peer network for trading digital assets and it is designed to\nprotect traders from counterparty risk, price slippage, and front running. It also has a built-in staking\nsupport to facilitate user participation. While examining the current unstaking logic, we notice it\nmakes repeated calculation of available staked amount to withdraw for a given account.\nIn the following, we show below the related implementation. We notice it makes the available()\ntwice to query the available (staked) amount to withdraw for a given account. And between the two\ncalls, there are no state changes. With that, we suggest to cache the ﬁrst result and simply reuse\nthe result instead of making a repeated calculation.\nListing 3.1: Staking::_unstake()\n12/17 PeckShield Audit Report #: 2024-047Public",
+            "severity": "Low",
+            "tag": "Business Logic [2]",
+            "recommendation": "Recommendation Improve the above _unstake() routine to avoid repeated calls of available() .",
+            "status": "Status The issue has been ﬁxed with the following commit: d16d85c."
+        },
+        {
+            "title": "Revisited Staking Duration Update Logic in Staking",
+            "code": "function scheduleDurationChange ( uint256 _delay ) external onlyOwner {\nif ( activeDurationChangeTimestamp != 0) revert TimelockActive ();\nif ( _delay < minDurationChangeDelay ) revert DelayInvalid ( _delay );\nactiveDurationChangeTimestamp = block . timestamp + _delay ;\nemit ScheduleDurationChange ( activeDurationChangeTimestamp );\n}\nfunction setDuration ( uint256 _stakingDuration ) external onlyOwner {\nif ( _stakingDuration == 0) revert DurationInvalid ( _stakingDuration );\nif ( activeDurationChangeTimestamp == 0) revert TimelockInactive ();\nif ( block . timestamp < activeDurationChangeTimestamp ) revert Timelocked ();\nstakingDuration = _stakingDuration ;\ndelete activeDurationChangeTimestamp ;\nemit CompleteDurationChange ( _stakingDuration );\n}",
+            "link": null,
+            "description": "The Stakingcontract supports the dynamic change of the staking duration. It basically speciﬁes the\nscheduled duration change time and then updates with the intended staking duration. Our analysis\nshows this logic can be improved by introducing a new storage state, i.e., proposedStakingDuration ,\nto record the intended new staking duration ahead, instead of providing it at the very moment when\nit is actually used.\nSpeciﬁcally, we show below the related routines, i.e., scheduleDurationChange() and setDuration\n(). The ﬁrst routine indicates the duration change time and the second routine actually sets the new\nduration time. However, the actual duration is not known until the second routine when it is actually\nenforced. This may be inconvenient for existing stakers.\nListing 3.2: Staking::scheduleDurationChange()\nListing 3.3: Staking::setDuration()\n13/17 PeckShield Audit Report #: 2024-047Public",
+            "severity": "Informational",
+            "tag": "Business Logic [2]",
+            "recommendation": "Recommendation Revisit the above logic to update the staking duration time to notify ahead\ncurrent stakers.",
+            "status": "Status This issue has been conﬁrmed."
+        },
+        {
+            "title": "Improved Order Validation Logic in Swap/SwapERC20",
+            "code": "function check (\naddress senderWallet ,\nOrder calldata order\n) external view returns ( bytes32 [] memory , uint256 ) {\nuint256 errCount ;\nbytes32 [] memory errors = new bytes32 []( MAX_ERROR_COUNT );\n( address signatory , ) = ECDSA . tryRecover (\n_getOrderHash ( order ),\norder .v,\norder .r,\norder .s\n);\nif (\norder . sender . wallet != address (0) && order . sender . wallet != senderWallet\n) {\nerrors [ errCount ] = \" SenderInvalid \";\nerrCount ++;\n}\nif ( signatory == address (0)) {\nerrors [ errCount ] = \" SignatureInvalid \";\nerrCount ++;\n} else {\nif (\nauthorized [ order . signer . wallet ] != address (0) &&\nsignatory != authorized [ order . signer . wallet ]\n) {\nerrors [ errCount ] = \" SignatoryUnauthorized \";\nerrCount ++;\n} else if (\nauthorized [ order . signer . wallet ] == address (0) &&\nsignatory != order . signer . wallet\n) {\nerrors [ errCount ] = \" Unauthorized \";\nerrCount ++;\n} else if ( nonceUsed ( signatory , order . nonce )) {\nerrors [ errCount ] = \" NonceAlreadyUsed \";\nerrCount ++;\n}\nif ( order . nonce < signatoryMinimumNonce [ signatory ]) {\nerrors [ errCount ] = \" NonceTooLow \";\nerrCount ++;\n}\n}\n...\n}",
+            "link": null,
+            "description": "In the audited Swapcontracts, there is a helper routine check()that is designed to check the given\norder and returns list of errors. Our analysis this helper routine can be improved.\nTo elaborate, we show below the related check()routine. By validating the given order, this rou-\ntinereturnsatupleoferrorcountaswellas bytes32[] memory array oferrormessages. Andthevalida-\ntion can be improved by adjusting the nonceUsed check (line 299) as well as the signatoryMinimumNonce\nvalidation (line 303) as part of the else-branch (line 293). The reason is that they only need to be\nchecked when all previous checks fail (within the else-branch at line 286).\n14/17 PeckShield Audit Report #: 2024-047Public\nListing 3.4: Swap::check()",
+            "severity": "Informational",
+            "tag": "Business Logic [2]",
+            "recommendation": "Recommendation Improvetheabove check()logictoadjustthe nonceUsed and signatoryMinimumNonce\nchecks. Note the same improvement can be applied to SwapERC20 as well.",
+            "status": "Status The issue has been ﬁxed with the following commit: bcd4c48."
+        }
+    ]
+}

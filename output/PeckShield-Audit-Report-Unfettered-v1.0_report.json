@@ -1,0 +1,57 @@
+{
+    "audit_report_name": "",
+    "project_vuln_github": "",
+    "project_fixed_github": "",
+    "findings": [
+        {
+            "title": "Improper Stake Amount In stake()",
+            "code": "function stake ( uint256 _amount ) public whenNotPaused {\nrequire ( _amount > 0,\" Amount must be greater than Zero .\");\nrequire ( tokenContract . balanceOf ( msg . sender ) >= _amount ,\" Amount cannot be greater\nuint256 _newAmount = _amount ;\nif( stakes [msg . sender ]. amount > 0){\nuint256 _dateDiff = block . timestamp . sub ( stakes [ msg . sender ]. stakeDate );\n_newAmount = stakes [ msg. sender ]. amount . mul ( stakePercentage ). mul( _dateDiff ).\n_newAmount = _newAmount . add( _amount );\n}\nuint256 _scaledAmount = _newAmount . mul ( uint256 (10) ** tokenContract . decimals ());\nrequire ( tokenContract . transferFrom (msg .sender , address ( this ), _scaledAmount ),\"\nstakes [msg . sender ]. amount = _newAmount ;\nstakes [msg . sender ]. stakeDate = block . timestamp ;\n}",
+            "link": null,
+            "description": "TheUnfettered protocol allows users to stake speciﬁed tokens, and earn the same kind of token as\nrewards. Therewardsfortheuserwillbecalculatedandrecordedwhenthe stake()/unstake() function\nis invoked. However, we notice the transfer/record of the stake amount needs to be improved.\nTo elaborate, we show below the related code snippet of the stake()routine. In the stake()\nroutine, rewards will be calculated based on the previous staked amount of the user (lines 160-161).\nAfter that, it transfers the tokens from the user to the contract. However, the amount transferred is\nthe desired amount of the user with the additional rewards amount added. Also, the previous staked\namount will be replaced with this amount.\nthan your balance .\");\ndiv (3153600000) ;\nToken Transfer to Contract failed .\");\n12/19 PeckShield Audit Report #: 2022-011Public\nListing 3.1: Staking::stake()",
+            "severity": "Medium",
+            "tag": "Business Logic [7]",
+            "recommendation": "Recommendation Transfer right amount of tokens from the user. And properly update the\nstaked amount of the user.",
+            "status": "Status This issue has been ﬁxed as suggested."
+        },
+        {
+            "title": "Meaningful Events For Important State Changes",
+            "code": "function changeCeoAddress ( address _newAddress ) public onlyCeo {\nceoAddress = _newAddress ;\n}\n\nfunction changeCtoAddress ( address _newAddress ) public onlyCto {\nctoAddress = _newAddress ;\n}\n\nfunction changeCfoAddress ( address _newAddress ) public onlyCfo {\ncfoAddress = _newAddress ;\n}\n\nfunction changeAdvisorAddress ( address _newAddress ) public onlyAdvisor {\nadvisorAddress = _newAddress ;\n}",
+            "link": null,
+            "description": "InEthereum, the eventis an indispensable part of a contract and is mainly used to record a variety\nof runtime dynamics. In particular, when an eventis emitted, it stores the arguments passed in\ntransaction logs and these logs are made accessible to external analytics and reporting tools. Events\ncan be emitted in a number of scenarios. One particular case is when system-wide parameters or\nsettings are being changed. Another case is when tokens are being minted, transferred, or burned.\nIn the following, we use the Stakingcontract as an example. While examining the events that\nreﬂect the privileged accounts (i.g., ceoAddress ,ctoAddress ,cfoAddress ,advisorAddress ) changes, we\nnotice there is a lack of emitting related events to reﬂect important state changes. In the following,\nwe list below related functions.\n13/19 PeckShield Audit Report #: 2022-011Public\nListing 3.2: Staking\nAdditionally, there also exists same functions in the Manager/Token contracts, which are lack of\nmeaningful events emitted.",
+            "severity": "Informational",
+            "tag": "Coding Practices [6]",
+            "recommendation": "Recommendation Properly emit the related events when the above-mentioned functions are\nbeing invoked.",
+            "status": "Status This issue has been ﬁxed as suggested."
+        },
+        {
+            "title": "Timely Update Reward Upon stakePercentage Change",
+            "code": "function changeStakePercentage ( uint16 _newPercentage ) public i s A p p r o v a l U n l o c k e d {\ns t a k e P e r c e n t a g e = _newPercentage ;\nl o c k A p p r o v a l ( ) ;\n}",
+            "link": null,
+            "description": "AsmentionedinSection3.1, TheUnfettered protocolimplementsanincentivemechanismthatrewards\nthe staking of the supported asset. The rewards for the user will be calculated and recorded when\nthe stake()/unstake() functions are invoked. However, the reward rate (i.g., stakePercentage ) can\nbe dynamically conﬁgured via a speciﬁc routine changeStakePercentage() .\nWhen analyzing the speciﬁc routine, we notice the need of timely calculating and recording the\nreward distribution of all users. However, in the current implementation, one possible approach to\nsolve this problem is to remove the changeStakePercentage() function once the staking event starts.\nListing 3.3: Staking :: changeStakePercentage()",
+            "severity": "Low",
+            "tag": "Business Logic [7]",
+            "recommendation": "Recommendation Disable the changeStakePercentage() function once the staking event starts.",
+            "status": "Status The issue has been ﬁxed as suggested."
+        },
+        {
+            "title": "Trust Issue Of Admin Keys",
+            "code": "function withdrawBalance ( uint256 _amount ) public isApprovalUnlocked onlyManager {\nuint256 scaledAmount = _amount . mul ( uint256 (10) ** tokenContract . decimals ());\nrequire ( tokenContract . transfer ( ceoAddress , scaledAmount ));\nlockApproval ();\n}\n\nfunction withdrawTotalBalance () public isApprovalUnlocked onlyManager {\nuint256 scaledAmount = getTotalBalance ();\nrequire ( tokenContract . transfer ( ceoAddress , scaledAmount ));\nlockApproval ();\n}\n\nfunction pause () public isApprovalUnlocked onlyManager {\n_pause ();\nlockApproval ();\n}\nfunction unpause () public isApprovalUnlocked onlyManager {\n_unpause ();\nlockApproval ();\n}",
+            "link": null,
+            "description": "InTheUnfettered protocol, there is a privileged account that plays a critical role in governing and\nregulating the protocol-wide operations (e.g., pause/unpause the protocol and withdraw staked to-\nkens). In the following, we show the representative functions potentially aﬀected by the privilege of\nthe account.\nListing 3.4: Staking::withdrawBalance()/withdrawTotalBalance()/pause()/unpause()\nWe emphasize that the privilege assignment may be necessary and consistent with the protocol\ndesign. However, it is worrisome if the privileged account is not governed by a DAO-like structure.\nNote that a compromised privileged account would allow the attacker to modify a number of sensitive\nsystem parameters, which directly undermines the assumption of TheUnfettered design.",
+            "severity": "Medium",
+            "tag": "Security Features [5]",
+            "recommendation": "Recommendation Promptly transfer the privileged account to the intended DAO-like governance\ncontract. All changed to privileged operations may need to be mediated with necessary timelocks.\nEventually, activate the normal on-chain community-based governance life-cycle and ensure the in-\ntended trustless nature and high-quality distributed governance.\n15/19 PeckShield Audit Report #: 2022-011Public",
+            "status": "Status This issue has been conﬁrmed."
+        },
+        {
+            "title": "Improper stakeDate Updated In unstake()",
+            "code": "function unstake ( uint256 _amount ) public whenNotPaused {\nrequire ( _amount > 0,\" Amount must be greater than Zero .\");\nrequire ( stakes [msg . sender ]. amount > 0,\" Stake Amount must be greater than Zero .\")\nrequire ( block . timestamp >= stakes [msg . sender ]. stakeDate . add (2592000) ,\"You must\nuint256 _dateDiff = block . timestamp . sub ( stakes [ msg . sender ]. stakeDate );\nuint256 _totalAmount = stakes [msg . sender ]. amount . add( stakes [ msg . sender ]. amount .\nrequire ( _totalAmount >= _amount ,\" Amount cannot be greater than your stake .\");\nuint256 _scaledAmount = _amount . mul ( uint256 (10) ** tokenContract . decimals ());\nrequire ( tokenContract . transfer (msg .sender , _scaledAmount ),\" Token Transfer to\nstakes [msg . sender ]. amount = _totalAmount . sub ( _amount );\nstakes [msg . sender ]. stakeDate = block . timestamp ;\n}",
+            "link": null,
+            "description": "In the design of TheUnfettered protocol, the user needs to wait at least one month to unstake their\nstaked tokens with rewards. However, it comes to our attention that the stakeDate of the user is\nimproperly updated.\nTo elaborate, we show below the related unstake() routine. The unstake() routine is used for\nunstaking the staked tokens for the user. The reward is also calculated based on the current staked\namount of the user in this routine. The remaining amount of staked tokens will be updated in the\nrecord. However, the stakeDate is updated to the block.timestamp . It means that if the user attempts\nto unstake part of staked tokens, he/she must wait another month to unstake another part.\n;\nwait at least a month to unstake .\");\nmul ( stakePercentage ). mul( _dateDiff ). div (3153600000) );\nContract failed .\");\nListing 3.5: Staking::unstake()",
+            "severity": "Medium",
+            "tag": "Business Logic [7]",
+            "recommendation": "Recommendation The stakeDate should not be updated in the unstake() function.",
+            "status": "Status The issue has been ﬁxed."
+        }
+    ]
+}

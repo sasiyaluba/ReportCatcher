@@ -1,0 +1,37 @@
+{
+    "audit_report_name": "",
+    "project_vuln_github": "https://github.com/rehold-io/smart-contracts.git/commit/54cafd9",
+    "project_fixed_github": "https://github.com/rehold-io/smart-contracts.git/commit/2798360",
+    "findings": [
+        {
+            "title": "Improved Sanity Checks on Parameter Updates",
+            "code": "function updateThreshold ( address token , uint256 amount ) public onlyRole (\nif ( _thresholds [ token ] == 0) {\n_tokens . push ( token );\n}\n\n_thresholds [ token ] = amount ;\n}\n\nfunction updateLimits ( address token , Limit calldata limit ) public onlyRole (\nif ( _limits [ token ]. minAmount == 0) {\n_tokens . push ( token );\n}\n\n_limits [ token ] = limit ;\n}\n\nfunction updateInviter ( address inviter , InviterProps memory info ) public onlyRole (\nInviter storage inviterInfo = inviters [ inviter ];\ninviterInfo . level = info . level ;\ninviterInfo . revShareFee = info . revShareFee ;\n}",
+            "link": null,
+            "description": "DeFiprotocolstypicallyhaveanumberofsystem-wideparametersthatcanbedynamicallyconﬁgured\non demand. The ReHoldprotocol is no exception. Speciﬁcally, if we examine currents contracts,\nthey have deﬁned a number of protocol-wide risk parameters, such as _thresholds ,_limits, and\nrevShareFee . In the following, we show the corresponding routines that allow for their changes.\nDEFAULT_ADMIN_ROLE ) {\nDEFAULT_ADMIN_ROLE ) {\nDEFAULT_ADMIN_ROLE ) {\n11/16 PeckShield Audit Report #: 2023-030Public\nListing 3.1: Vault::updateThreshold() ,Dual::updateLimits() , and Referral::updateInviter()\nThese parameters deﬁne various aspects of the protocol operation and maintenance and need\nto exercise extra care when conﬁguring or updating them. Our analysis shows the update logic on\nthese parameters can be improved by applying more rigorous sanity checks. Based on the current\nimplementation, certain corner cases may lead to an undesirable consequence. For example, an\nunlikely mis-conﬁguration of revShareFee may charge unreasonably high fee in the proﬁt collection,\nhence hurting the adoption of the protocol.",
+            "severity": "Low",
+            "tag": "Coding Practices [4]",
+            "recommendation": "Recommendation Validate any changes regarding these system-wide parameters to ensure\nthey fall in an appropriate range.",
+            "status": "Status The issue has been resolved by the code refactoring."
+        },
+        {
+            "title": "Generation of Meaningful Events For Important State",
+            "code": "function updateVault ( IVault _vault ) public onlyRole ( DEFAULT_ADMIN_ROLE ) {\nvault = _vault ;\n}\nfunction updatePriceFeed ( IPriceFeed _priceFeed ) public onlyRole ( DEFAULT_ADMIN_ROLE ) {\npriceFeed = _priceFeed ;\n}\nfunction updateReferral ( IReferral _referral ) public onlyRole ( DEFAULT_ADMIN_ROLE ) {\nreferral = _referral ;\n}",
+            "link": null,
+            "description": "InEthereum, the eventis an indispensable part of a contract and is mainly used to record a variety\nof runtime dynamics. In particular, when an eventis emitted, it stores the arguments passed in\ntransaction logs and these logs are made accessible to external analytics and reporting tools. Events\ncan be emitted in a number of scenarios. One particular case is when system-wide parameters or\nsettings are being changed. Another case is when tokens are being minted, transferred, or burned.\nIn the following, we use the Dualcontract as an example. This contract has public privileged\nfunctions that are used to conﬁgure important parameters. While examining the events that reﬂect\ntheir changes, we notice there is a lack of emitting important events that reﬂect important state\nchanges. Speciﬁcally, when the vaultis being updated in updateVault , there is no respective event\nbeing emitted to reﬂect the update of vault(line 424).\n12/16 PeckShield Audit Report #: 2023-030Public\nListing 3.2: Example Setters in Dual",
+            "severity": "Informational",
+            "tag": "Coding Practices [4]",
+            "recommendation": "Recommendation Properly emit respective events when important parameters become eﬀec-\ntive.",
+            "status": "Status This issue has been ﬁxed in the following commit: 34a09cb."
+        },
+        {
+            "title": "Trust Issue of Admin Keys",
+            "code": "function updateVault ( IVault _vault ) public onlyRole ( DEFAULT_ADMIN_ROLE ) {\nvault = _vault ;\n}\nfunction updatePriceFeed ( IPriceFeed _priceFeed ) public onlyRole ( DEFAULT_ADMIN_ROLE ) {\npriceFeed = _priceFeed ;\n}\nfunction updateReferral ( IReferral _referral ) public onlyRole ( DEFAULT_ADMIN_ROLE ) {\nreferral = _referral ;\n}\nfunction updateInviter ( address inviter , InviterProps memory info ) public onlyRole (\nInviter storage inviterInfo = inviters [ inviter ];\ninviterInfo . level = info . level ;\ninviterInfo . revShareFee = info . revShareFee ;\n}\n\nfunction enable () public onlyRole ( DEFAULT_ADMIN_ROLE ) {\nenabled = true ;\n}\n\nfunction disable () public onlyRole ( DEFAULT_ADMIN_ROLE ) {\nenabled = false ;\n}\n\nfunction enableNew () public onlyRole ( DEFAULT_ADMIN_ROLE ) {\nenabledNew = true ;\n}\n\nfunction disableNew () public onlyRole ( DEFAULT_ADMIN_ROLE ) {\nenabledNew = false ;\n}\n\nfunction updateVault ( IVault _vault ) public onlyRole ( DEFAULT_ADMIN_ROLE ) {\nvault = _vault ;\n}",
+            "link": null,
+            "description": "In the ReHoldplatform, there is a privileged adminaccount (with the DEFAULT_ADMIN_ROLE role) that\nplays a critical role in governing and regulating the system-wide operations (e.g., parameter setting\nandthresholdadjustment). Italsohastheprivilegetocontrolorgoverntheﬂowofassetsmanagedby\nthisprotocol. Ouranalysisshowsthattheprivilegedaccountneedstobescrutinized. Inthefollowing,\nwe examine the privileged account and their related privileged accesses in current contracts.\nListing 3.3: Example Privileged Functions in Dual\n13/16 PeckShield Audit Report #: 2023-030Public\nDEFAULT_ADMIN_ROLE ) {\nListing 3.4: Example Privileged Functions in Referral\nApparently, if the privileged adminaccount is a plain EOA account, this may be worrisome and\npose counter-party risk to the exchange users. Note that a multi-sig account could greatly alleviate\nthis concern, though it is still far from perfect. Speciﬁcally, a better approach is to eliminate the\nadministration key concern by transferring the role to a community-governed DAO. In the meantime,\na timelock-based mechanism can also be considered as mitigation.",
+            "severity": "Medium",
+            "tag": "Security Features [3]",
+            "recommendation": "Recommendation Promptly transfer the privileged account to the intended DAO-like governance\ncontract. All changed to privileged operations may need to be mediated with necessary timelocks.\nEventually, activate the normal on-chain community-based governance life-cycle and ensure the in-\ntended trustless nature and high-quality distributed governance.",
+            "status": "Status This issue has been conﬁrmed with the team. For the time being, the team has"
+        }
+    ]
+}

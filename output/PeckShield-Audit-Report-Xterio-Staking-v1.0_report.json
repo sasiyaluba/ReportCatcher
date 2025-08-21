@@ -1,0 +1,27 @@
+{
+    "audit_report_name": "",
+    "project_vuln_github": "https://github.com/XterioTech/xt-contracts.git/commit/92daa81",
+    "project_fixed_github": "https://github.com/XterioTech/xt-contracts.git/commit/0414d759",
+    "findings": [
+        {
+            "title": "Suggested Immutable States If Only Set at Constructor",
+            "code": "contract XterStakeDelegator is ReentrancyGuard , Pausable , Ownable {\nusing SafeERC20 for IERC20 ;\n\nIWhitelistClaimERC20 public whitelistClaim ;\nIXterStaking public xterStaking ;\n\nevent ClaimAndStake (\naddress indexed user ,\nuint256 totalAmount ,\nuint256 stakeAmount ,\nuint256 withdrawAmount\n);\n\nconstructor ( address _whitelistClaimERC20 , address _xterStaking ) {\nwhitelistClaim = IWhitelistClaimERC20 ( _whitelistClaimERC20 );\nxterStaking = IXterStaking ( _xterStaking );\n}\n\n...\n}",
+            "link": null,
+            "description": "Since version 0:6:5,Solidity introduces the feature of declaring a state as immutable . An immutable\nstate variable can only be assigned during contract creation, but will remain constant throughout the\nlife-time of a deployed contract. The main beneﬁt of declaring a state as immutable is that reading\nthe state is signiﬁcantly cheaper than reading from regular storage, since it is not stored in storage\nanymore. Instead, an immutable state will be directly inserted into the runtime code.\nThis feature is introduced based on the observation that the reading and writing of storage-based\ncontract states are gas-expensive. Therefore, it is always preferred if we can reduce, if not eliminate,\nstorage reading and writing as much as possible. Those state variables that are written only once\nare candidates of immutable states under the condition that each ﬁts the pattern, i.e., “a constant,\nonce assigned in the constructor, is read-only during the subsequent operation.”\nWhile examining all the state variables deﬁned in the XterStakeDelegator contract, we observe\nthere are several variables (e.g., whitelistClaim and xterStaking ) that need not to be updated dy-\nnamically. They can be declared as immutable for gas eﬃciency.\n11/15 PeckShield Audit Report #: 2024-297Public\nListing 3.1: Key Storage States Deﬁned in XterStakeDelegator",
+            "severity": "Informational",
+            "tag": "Coding Practices [4]",
+            "recommendation": "Recommendation Revisitthestatevariabledeﬁnitionandmakegooduseof immutable /constant\nstates.",
+            "status": "Status This issue has been ﬁxed in the following commit: 0414d75."
+        },
+        {
+            "title": "Trust Issue of Admin Keys",
+            "code": "function _authorizeUpgrade (\naddress newImplementation\n) internal override onlyRole ( UPGRADER_ROLE ) {}\n...\nfunction pause () external onlyRole ( MANAGER_ROLE ) {\n_pause ();\n}\n\n/**\n* @notice Manager can unpause the contract\n*/\nfunction unpause () external onlyRole ( MANAGER_ROLE ) {\n_unpause ();\n}",
+            "link": null,
+            "description": "In the Xterioprotocol, there is a privileged account (with the DEFAULT_ADMIN_ROLE role) that plays\na critical role in governing and regulating the system-wide operations (e.g., conﬁgure parameters,\nassign roles, and upgrade contracts). It also has the privilege to control or govern the ﬂow of assets\nmanaged by this protocol. Our analysis shows that the privileged account needs to be scrutinized.\nIn the following, we examine the privileged account and the related privileged accesses in current\ncontracts.\n12/15 PeckShield Audit Report #: 2024-297Public\nListing 3.2: Example Privileged Operations in XterStaking\nIt is worrisome if the privileged account is a plain EOA account. Note that a multi-sig account\ncould greatly alleviate this concern, though it is still far from perfect. Speciﬁcally, a better approach\nis to eliminate the administration key concern by transferring the role to a community-governed DAO.\nIn the meantime, a timelock-based mechanism can also be considered as mitigation.",
+            "severity": "Low",
+            "tag": "Security Features [3]",
+            "recommendation": "Recommendation Promptly transfer the privileged account to the intended DAO-like governance\ncontract. All changed to privileged operations may need to be mediated with necessary timelocks.\nEventually, activate the normal on-chain community-based governance life-cycle and ensure the in-\ntended trustless nature and high-quality distributed governance.",
+            "status": "Status This issue has been mitigated as the team plans the use of a multi-sig contract for the"
+        }
+    ]
+}

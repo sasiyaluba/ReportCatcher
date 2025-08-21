@@ -1,0 +1,77 @@
+{
+    "audit_report_name": "",
+    "project_vuln_github": "",
+    "project_fixed_github": "",
+    "findings": [
+        {
+            "title": "Exposure Of Permissioned UserManager::setUserReferrer()",
+            "code": "function setUserReferrer ( address user_ , address referrer_ ) external {\nrequire ( user_ != referrer_ , \" UserManager :: setUserReferrer : User cannot be\nif ( _userReferrer [ user_ ] == address (0) ) {\nif ( referrer_ == address (0)) {\n_userReferrer [ user_ ] = NO_REFERRER_ADDRESS ;\n} else {\n_userReferrer [ user_ ] = referrer_ ;\n}\nemit UserReferrerAdded (user_ , referrer_ );\n}\n}",
+            "link": null,
+            "description": "The Unlimited Leverage protocol has the UserManager contract to keep track of daily and monthly\ntrading volume of users and accordingly facilitate the calculation of user fee. It also provides cor-\nresponding setterfunctions. By design, these setterfunctions need to be guarded to prevent\nunauthorized changes.\nWhen examining these setterfunctions, we notice the presence of a speciﬁc routine, i.e.,\nsetUserReferrer() . As the name indicates, this routine is used to set the referrer of the user. To\nelaborate, we show below the code snippet of this function.\nreferrer \");\nListing 3.1: UserManager::setUserReferrer()\n11/21 PeckShield Audit Report #: 2023-005Public\nHowever, we notice that this routine is currently permissionless, which means it can be invoked\nby anyone to set the referrer of the user. Also, the referrer can only be set once. A bad actor could\nmonitor the open position transaction from memory pool and front run the transaction to set the\nuser referrer to his own address. To ﬁx this issue, the permissionless function needs to be changed\nto be permissioned such that only the intended pair contract is allowed to successfully invoke it.",
+            "severity": "High",
+            "tag": "Security Features [8]",
+            "recommendation": "Recommendation Addthe onlyValidTradePair(msg.sender) modiﬁertotheabove setUserReferrer\n()function.",
+            "status": "Status This issue has been ﬁxed in the following commit: c571c9a."
+        },
+        {
+            "title": "Improved Logic of openPositionViaSignature()",
+            "code": "function openPositionViaSignature (\nOpenPositionOrder calldata order_ ,\nUpdateData [] calldata updateData_ ,\naddress maker_ ,\nbytes calldata signature_\n) external onlyActiveTradePair ( order_ . params . tradePair ) returns ( uint256 ) {\n_updateContracts ( updateData_ );\n_processSignature ( order_ , maker_ , signature_ );\n_verifyConstraints (\norder_ . params . tradePair , order_ . constraints , order_ . params . isShort ?\n);\nuint256 positionId = _openPosition ( order_ . params );\n\nsigHashToTradeId [ keccak256 ( signature_ )] = TradeId ( order_ . params . tradePair ,\n\nemit OpenedPositionViaSignature ( order_ . params . tradePair , positionId , signature_ )\n\nreturn positionId ;\n}\n\n\nfunction _openPosition ( OpenPositionParams memory params_ ) internal returns ( uint256 )\nITradePair ( params_ . tradePair ). collateral (). safeTransferFrom (\nmsg . sender , address ( params_ . tradePair ), params_ . margin\n);\n\nuserManager . setUserReferrer ( msg. sender , params_ . referrer );\n\nuint256 id = ITradePair ( params_ . tradePair ). openPosition (\nmsg . sender , params_ . margin , params_ . leverage , params_ . isShort , params_ .\n);\n\nemit PositionOpened ( params_ . tradePair , id);\n\nreturn id;\n}",
+            "link": null,
+            "description": "In the Unlimited Leverage protocol, there are two types of trading methods. One is to interact directly\nwith the contract from the order maker. The other is to authorize trades by signing an order by the\norder maker. When reviewing the second method, we found there is a logical issue. To elaborate,\nwe show below the related openPositionViaSignature() routine as an example.\nUsePrice .MAX : UsePrice .MIN\nuint96 ( positionId ));\n;\n12/21 PeckShield Audit Report #: 2023-005Public\n{\nwhitelabelAddress\nListing 3.2: TradeManagerOrders::openPositionViaSignature()\nIt comes to our attention that the _processSignature() routine validates the order signed by\nthe maker. However, the _openPosition() routine does not take funds from the maker. Instead, it\ntransfers funds from the msg.sender , which will not work as expected.",
+            "severity": "Critical",
+            "tag": "Business Logic [10]",
+            "recommendation": "Recommendation Revise the related routines to transfer funds from maker rather than msg.\nsender.",
+            "status": "Status This issue has been ﬁxed in the following commit: c2b2408."
+        },
+        {
+            "title": "Missing Validation for Value Of targetLeverage_",
+            "code": "function extendPositionToLeverage ( address maker_ , uint256 positionId_ , uint256\nexternal\nonlyTradeManager\nverifyOwner ( maker_ , positionId_ )\nsyncFeesBefore\nupdatePositionFees ( positionId_ )\nonlyValidAlteration ( positionId_ )\ncheckSizeLimitAfter\n{\n_extendPositionToLeverage ( positionId_ , targetLeverage_ );\n}",
+            "link": null,
+            "description": "In the TradePair contract, the extendPositionToLeverage() function is used to extend loan positions\nto target an intended leverage in respect to LEVERAGE_MULTIPLIER . To elaborate, we show below the\nrelated code snippet.\n13/21 PeckShield Audit Report #: 2023-005Public\ntargetLeverage_ )\nListing 3.3: TradePair::extendPositionToLeverage()\nWe notice that this function has an assumption that targetLeverage_ is less than maxLeverage .\nHowever, there is no actual enforcement of this assumption in current implementation. If an invalid\ntargetLeverage_ is added, it may cause unexpected behaviors and aﬀect users’ loan positions.",
+            "severity": "Low",
+            "tag": "Coding Practices [9]",
+            "recommendation": "Recommendation Add the requirement of _verifyLeverage(targetLeverage_) inTradePair::\nextendPositionToLeverage() .",
+            "status": "Status This issue has been ﬁxed in the following commit: 95378c7."
+        },
+        {
+            "title": "Trust Issue of Admin Keys",
+            "code": "function addPriceFeed ( address priceFeed_ ) external onlyOwner onlyNonZeroAddress (\nisPriceFeed [ priceFeed_ ] = true ;\nemit PriceFeedAdded ( priceFeed_ );\n}\nfunction addLiquidityPoolAdapter ( address liquidityPoolAdapter_ )\nexternal\nonlyOwner\nonlyNonZeroAddress ( liquidityPoolAdapter_ )\n{\nisLiquidityPoolAdapter [ liquidityPoolAdapter_ ] = true ;\nemit LiquidityPoolAdapterAdded ( liquidityPoolAdapter_ );\n}",
+            "link": null,
+            "description": "In the Unlimited Leverage protocol, there is a special administrative account, i.e., owner. This owner\naccountplaysacriticalroleingoverningandregulatingtheprotocol-wideoperations(e.g., parameters\nsetting). It also has the privilege to control or govern the ﬂow of assets managed by this protocol.\nOur analysis shows that the privileged account needs to be scrutinized. In the following, we examine\nthe privileged owneraccount and its related privileged accesses in current contract.\nTo elaborate, we show the related routines from the Controller contract. These routines allow\nthe owneraccount to conﬁgure parameters like isPriceFeed and isLiquidityPoolAdapter , which play\nimportant role for conﬁguring oracle prices/holding user funds.\npriceFeed_ ) {\n14/21 PeckShield Audit Report #: 2023-005Public\nListing 3.4: Admin Controlled Routines\nWe understand the need of the privileged functions for contract maintenance, but it is worrisome\nif the privileged owneraccount is a plain EOA account. Note that a multi-sig account could greatly\nalleviate this concern, though it is still far from perfect. Speciﬁcally, a better approach is to eliminate\nthe administration key concern by transferring the role to a community-governed DAO.",
+            "severity": "Medium",
+            "tag": "Security Features [8]",
+            "recommendation": "Recommendation Promptly transfer the privileged account to the intended DAO-like governance\ncontract. All changed to privileged operations may need to be mediated with necessary timelocks.\nEventually, activate the normal on-chain community-based governance life-cycle and ensure the in-\ntended trustless nature and high-quality distributed governance.",
+            "status": "Status This issue has been conﬁrmed. The team clariﬁes the project will be deployed with a"
+        },
+        {
+            "title": "Generation of Meaningful Events For Important State",
+            "code": "/**\n* @notice Function to add a valid signer\n* @param signer_ address of the signer\n*/\nfunction addSigner ( address signer_ ) external onlyOwner {\nisSigner [ signer_ ] = true ;\n}\n/**\n* @notice Function to remove a valid signer\n* @param signer_ address of the signer\n*/\nfunction removeSigner ( address signer_ ) external onlyOwner {\nisSigner [ signer_ ] = false ;\n}",
+            "link": null,
+            "description": "InEthereum, the eventis an indispensable part of a contract and is mainly used to record a variety\nof runtime dynamics. In particular, when an eventis emitted, it stores the arguments passed in\ntransaction logs and these logs are made accessible to external analytics and reporting tools. Events\ncan be emitted in a number of scenarios. One particular case is when system-wide parameters or\nsettings are being changed. Another case is when tokens are being minted, transferred, or burned.\nIn the following, we use the Controller contract as an example. This contract has several\nprivileged functions that are used to conﬁgure various system parameters. While examining the\nevents that reﬂect their changes, we notice there is a lack of emitting important events that reﬂect\nimportant state changes. For example, when the isSigner map is updated, there is no respective\nevent being emitted (line 217and225)\nListing 3.5: Controller::addSigner()/removeSigner()",
+            "severity": "Informational",
+            "tag": "Coding Practices [9]",
+            "recommendation": "Recommendation Properly emit respective events when important states are updated.",
+            "status": "Status This issue has been ﬁxed in the following commit: 8acdea5."
+        },
+        {
+            "title": "Redundant Code Removal",
+            "code": "function extendPosition ( address maker_ , uint256 positionId_ , uint256 addedMargin_ ,\nexternal\nonlyTradeManager\nverifyOwner ( maker_ , positionId_ )\nverifyLeverage ( addedLeverage_ )\nsyncFeesBefore\nupdatePositionFees ( positionId_ )\nonlyValidAlteration ( positionId_ )\ncheckSizeLimitAfter\n{\n_extendPosition ( maker_ , positionId_ , addedMargin_ , addedLeverage_ );\n}\n/**\n* @notice Should have received margin from TradeManager\n* @dev extendPosition simply \" adds \" a \" new \" position on top of the existing\n*/\nfunction _extendPosition ( address maker_ , uint256 positionId_ , uint256 addedMargin_ ,\nprivate\nverifyLeverage ( addedLeverage_ )\n{\nPosition storage position = positions [ positionId_ ];\n...\n}",
+            "link": null,
+            "description": "The Unlimited Leverage protocol makes good use of a number of reference contracts, such as\nSafeERC20 ,OwnableUpgradeable , and Initializable , to facilitate its code implementation and orga-\nnization. For example, the TradePair contract has so far imported at least three reference contracts.\nHowever, we observe the inclusion of certain unused code or the presence of unnecessary redundancies\nthat can be safely removed.\nFor example, if we examine closely the _extendPosition() function in the TradePair contract, this\nfunction makes a redundant requirement of verifyLeverage() with extendPosition() .\nuint256 addedLeverage_ )\nposition . The two positions get merged .\nuint256 addedLeverage_ )\nListing 3.6: TradePair::extendPosition()\n17/21 PeckShield Audit Report #: 2023-005Public",
+            "severity": "Informational",
+            "tag": "Coding Practices [9]",
+            "recommendation": "Recommendation Consider the removal of the redundant code with a simpliﬁed, consistent\nimplementation.",
+            "status": "Status This issue has been ﬁxed in the following commit: 99f7a7e."
+        },
+        {
+            "title": "Potential Protocol Risk from Low-Liquidity Assets",
+            "code": ":0382. By manipulating the MNGOprice to 0:91(Step III), accountB ﬁnally is in the proﬁt of 483",
+            "link": null,
+            "description": "With the occurrence of the Mango Market Incident onSolana, the risk of liquidity attacks on leverage\nplatforms attracts much attention from the DeFi community. In the following, we give one possible\nattack vector to illustrate the risk. The malicious actor temporarily raises up the collateral value,\nand then takes massive loans from the Mangotreasury.\nTo elaborate, the malicious actor ﬁrstly supplies $5Mstablecoins as collateral (Step I), secondly\nbuys $483Mshort MNGOperp (Step II) and sells it to another self-funded accountB at the price of\nm * ($0.91 - $0.0382)= $423m and leaves the Mangomarket with bad debt. Tweet [1] shows more\ndetails.",
+            "severity": "Undetermined",
+            "tag": "Security Features [8]",
+            "recommendation": "Recommendation Remove the low-liquidity assets from Unlimited Leverage to avoid the above\nrisk of market manipulation.",
+            "status": "Status The issue has been conﬁrmed by the team. The team clariﬁes that they are aware"
+        }
+    ]
+}

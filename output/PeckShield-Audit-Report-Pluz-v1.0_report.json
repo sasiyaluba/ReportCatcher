@@ -1,0 +1,67 @@
+{
+    "audit_report_name": "",
+    "project_vuln_github": "https://github.com/pluzﬁ/pluz.git/commit/68f3217",
+    "project_fixed_github": "https://github.com/pluzﬁ/pluz.git/commit/b8648fe",
+    "findings": [
+        {
+            "title": "Improper withdraw() Logic in LendingPool",
+            "code": "function withdraw ( uint256 amount ) public virtual whenNotPaused nonReentrant returns\nuint256 amountToWithdraw = amount ;\nuint256 convertAmount = _convertAmount ( amountToWithdraw , IERC20Rebasing ( address (\n_beforeAction ();\nbool isMaxWithdraw = false ;\nuint256 userBalance = liquidityToken . balanceOf ( msg . sender );\nif ( amount >= userBalance ) {\namountToWithdraw = userBalance ;\nisMaxWithdraw = true ;\n}\nreserve . assetBalance -= amountToWithdraw ;\nliquidityToken . burn ( msg . sender , amountToWithdraw , reserve . liquidityIndex ,\nIERC20Rebasing ( address ( reserve . asset )). unwrap ( amountToWithdraw );\n_actualAsset . safeTransfer ( msg . sender , convertAmount );\n_mintToTreasury ();\n_updateInterestRate ();\nemit Withdraw (msg. sender , amountToWithdraw );\nreturn amountToWithdraw ;\n}",
+            "link": null,
+            "description": "Pluzisapermissionlesslendingprotocolthatallowsuserstohavealeveragedaccessontheircollateral.\nThe lending pool is implemented in a core contract named LendingPool . While examining the lending\nsupport, we notice current implementation on collateral withdrawal and debt repayment can be\nimproved.\nIn the following, we show the implementation of the related withdraw() routine. This routine\nallows an user to withdraw his or her collateral. However, it comes to our attention that the\nactual asset amount for withdrawal ( convertAmount ) may be prematurely computed as _convertAmount\n(amountToWithdraw, IERC20Rebasing(address(reserve.asset))) (line 233). The reason is that the given\nvariable of amountToWithdraw may be later updated when the input amountis larger than the user\nbalance (line 241). With that, there is a need to compute the actual asset amount convertAmount\nafter the amountToWithdraw is ﬁnalized (line 242).\n( uint256 ) {\nreserve . asset )));\n11/21 PeckShield Audit Report #: 2024-216Public\nisMaxWithdraw , MathUtils . ROUNDING .UP);\nListing 3.1: LendingPool::withdraw()",
+            "severity": "High",
+            "tag": "Business Logic [8]",
+            "recommendation": "Recommendation Improve the above-mentioned routine to properly compute the actual asset\namount for withdrawal. Note the same issue is also applicable to the repay()routine from the same\ncontract.",
+            "status": "Status This issue has been ﬁxed in the following commit: b8648fe."
+        },
+        {
+            "title": "Improved Liquidation Logic in PluzAccountManager",
+            "code": "function liquidateCollateral ( address account , uint256 debtToCover , address\nAccountLib . Health memory health = getAccountHealth ( account );\nif (! health . isLiquidatable ) revert Errors . AccountHealthy ();\n// Mark account as liquidatable if it isn ’t already .\nif ( _accountLiquidationStartTime [ account ] == 0) {\n_accountLiquidationStartTime [ account ] = block . timestamp ;\nemit AccountLiquidationStarted ( account );\nthis . _afterLiquidationStarted ( account );\n}\n// The collateral is credited to the owner of the Account , not the Account\naddress accountOwner = _accountOwnerCache [ account ];\nuint256 debtAmount = getDebtAmount ( account );\nAccountLib . CollateralLiquidation memory _result =\n_simulateCollateralLiquidation ( accountOwner , debtAmount , debtToCover );\n// Transfer collateral to caller and their fee wallet\n_withdrawAssets ( accountOwner , msg . sender , _result . collateralAmount - _result .\n_withdrawAssets ( accountOwner , liquidationFeeTo , _result . bonusCollateral );\n// Transfer debt from sender to account .\nuint256 convertAmount = _convertAmount ( _result . actualDebtToLiquidate ,\nIERC20Rebasing ( address ( _lendAsset )). unwrap ( _result . actualDebtToLiquidate );\n_lendPoolActualAsset . safeTransferFrom ( msg . sender , account , convertAmount );\nIAccount ( account ). repay ( _result . actualDebtToLiquidate );\nemit CollateralLiquidation (\naccount , _result . collateralAmount , _result . bonusCollateral , _result .\n);\n}\nIn fact, this unwrap call is likely to revert.",
+            "link": null,
+            "description": "The Pluzprotocol has a core PluzAccountManager contract to oversee the account creation and man-\nagement. In the process of examining the liquidation logic of an underwater position, we notice\ncurrent implementation should be improved.\nIn the following, we show the implementation of the related routine, i.e., liquidateCollateral() .\nThis routine has a rather straightforward logic in repaying the debt from the calling user (a.k.a.,\nliquidator) and seizing the collateral from the borrower being liquidated. It comes to our attention\n12/21 PeckShield Audit Report #: 2024-216Public\nthat the _lendAsset token is a rebasing one and the repayment funds are directly transferred from\nthe liquidator in term of lendPoolActualAsset (line 271). With that, there is no need to unwrap the\n_lendAsset at all1(line 270).\nMoreover, thisroutinecanalsobeimprovedtohavethe nonReentrant modiﬁertoblockunintended\nreentrancy attempts. Note other public functions from this PluzAccountManager contract have this\nnonReentrant modiﬁer consistently applied.\nliquidationFeeTo ) public {\nitself .\nbonusCollateral );\nIERC20Rebasing ( address ( _lendAsset )));\nactualDebtToLiquidate\nListing 3.2: PluzAccountManager::liquidateCollateral()\n13/21 PeckShield Audit Report #: 2024-216Public",
+            "severity": "Medium",
+            "tag": "Business Logic [8]",
+            "recommendation": "Recommendation Revise the above-mentioned routine to properly liquidate an underwater\nuser position.",
+            "status": "Status This issue has been ﬁxed in the following commit: b8648fe."
+        },
+        {
+            "title": "Improved Precision in",
+            "code": "function previewDeposit ( uint256 assets ) public view virtual returns ( uint256\nshares = _convertToShares ( assets );\nupdatedAssets = _convertToAssets ( shares );\n}",
+            "link": null,
+            "description": "As mentioned in Section 3.2, the Pluzprotocol has a core PluzAccountManager contract to oversee\nthe account creation and management. This contract also acts as the vault that holds the user\ncollateral. In the process of examining the collateral-adding logic, we notice current implementation\nhas a precision issue that can be improved.\nTo elaborate, we show below the related previewDeposit() routine. As the name indicates, this\nroutine is designed to simulate the eﬀects of a user deposit at the current block and compute the\nactual deposit amount and the resulting vault share. However, the actual deposit amount should be\nthe given assets and the resulting share should be computed in a manner that favors the protocol.\nOur analysis shows the resulting share is properly computed while the actual deposit amount needs\nto be the given assets, instead of current _convertToAssets(shares) (line 74).\nupdatedAssets , uint256 shares ) {\nListing 3.3: ERC20CollateralVault::previewDeposit()",
+            "severity": "Low",
+            "tag": "Numeric Errors [9]",
+            "recommendation": "Recommendation Properly revise the above routine to ensure the precision loss needs to be\ncomputed in favor of the protocol, instead of the user.",
+            "status": "Status This issue has been ﬁxed in the following commit: b8648fe."
+        },
+        {
+            "title": "Suggested Caller Validation in StrategyVault::liquidate()",
+            "code": "function liquidate (\naddress receiver ,\nuint256 ,\nbytes memory data\n)\nexternal\npayable\nvirtual\nreturns ( uint256 receivedAssets )\n{\n// We assume ‘msg . sender ‘ is an IAccount because only AccountManagers can\n// on behalf of Accounts .\nuint256 totalShares = balanceOf ( msg . sender );\n// Get the Manager that created the Account to check the Account ’s liquidation\nIAccountManager manager = IAccount ( msg . sender ). getManager ();\nAccountLib . LiquidationStatus memory status = manager . getAccountLiquidationStatus\nif (! status . isLiquidating ) {\nrevert Errors . AccountNotBeingLiquidated ();\n}\n..\n}",
+            "link": null,
+            "description": "The Pluzprotocol has a standalone StrategyVault contract to hold the investment assets. When\nthe user funds (including collateral and investment assets) are insuﬃcient to cover the borrowed\ndebt, the user position may subject to liquidation. Our analysis on the liquidation logic indicates the\nimplementation may be improved with better caller validation.\nTo elaborate, we show below the code snippet of the related liquidate() routine from the\nStrategyVault contract. This routine has an implicit assumption that the caller is an IAccount, which\nshould be explicitly validated. Speciﬁcally, we can evaluate the queried manageris the protocol-wide\naccount manager in charge and the calling user is a legitimate account instantiated by the manager.\ndeposit into Strategies\nstatus\n( msg . sender );\n15/21 PeckShield Audit Report #: 2024-216Public\nListing 3.4: StrategyVault::liquidate()",
+            "severity": "Low",
+            "tag": "Coding Practices [7]",
+            "recommendation": "Recommendation Improve the above routine to ensure the calling user is a legitimate account\ninstantiated by the protocol-wide account manager contract.",
+            "status": "Status This issue has been resolved as the team conﬁrms it is part of design."
+        },
+        {
+            "title": "Explicit Enforcement of Implicit Assumption in",
+            "code": "), which is better explicitly enforced as well.\n/// @dev Token precision is fixed to be 18 decimals .\nabstract contract StrategyVault is IStrategyVault , Context , ERC20 , ProtocolModule ,\nusing SafeERC20 for IERC20 ;\nusing FixedPointMathLib for uint256 ;\n...\n}",
+            "link": null,
+            "description": "As mentioned earlier, Pluzis a permissionless lending protocol that supports a number of lending\nassets. In the process of examining the way lending assets are supported, we notice the implicit\nassumptions inherent in current implementation. These implicit assumptions are suggested to be\nremoved by explicitly adding necessary requirements.\nIf we use the PluzAccountManager contract as an example, it has an implicit assumption that\nthe debt asset and collateral asset should have the same decimals and have 18decimals. How-\never, this implicit assumption should be replaced with explicit requirestatements. In addition, the\nStrategyVault contract also assumes the underlying token precision is ﬁxed to be 18decimals (line\nPausable , StrategyVaultEvents {\nListing 3.5: The StrategyVault Contract",
+            "severity": "Low",
+            "tag": "Coding Practices [7]",
+            "recommendation": "Recommendation Remove the above implicit assumptions with explicit requirestatements.",
+            "status": "Status This issue has been resolved as the team conﬁrms it is part of design."
+        },
+        {
+            "title": "Trust Issue of Admin Keys",
+            "code": "function setMinimumOpenBorrow ( uint256 minimumOpenBorrow ) external onlyOwner {\n_minimumOpenBorrow = minimumOpenBorrow ;\n}\n\nfunction updateLenderStatus ( address lender , bool status ) external virtual override {\n\nfunction setDepositCap ( uint256 newDepositCap ) external onlyOwner {\ndepositCap = newDepositCap ;\nemit DepositCapUpdated ( newDepositCap );\n}\n\n/// @notice Let the owner pause deposits and borrows\nfunction pause () external onlyOwner {\n_pause ();\n}\n\n/// @notice Let the owner unpause deposits and borrows\nfunction unpause () external onlyOwner {\n_unpause ();\n}",
+            "link": null,
+            "description": "In the Pluzprotocol, there is a privileged account ownerthat plays a critical role in governing and\nregulating the system-wide operations (e.g., parameter setting and role assignment). It also has the\nprivilege to control or govern the ﬂow of assets managed by this protocol. Our analysis shows that\nthe privileged account needs to be scrutinized. In the following, we examine the privileged account\nand related privileged accesses in current contracts.\n}\nListing 3.6: Example Privileged Functions in LendingPool\nWe understand the need of the privileged functions for proper contract operations, but at the\nsame time the extra power to these privileged accounts may also be a counter-party risk to the\ncontract users. Therefore, we list this concern as an issue here from the audit perspective and highly\nrecommend making these privileges explicit or raising necessary awareness among protocol users.",
+            "severity": "Low",
+            "tag": "Security Features [6]",
+            "recommendation": "Recommendation Make the privileges explicit to the protocol users.\n17/21 PeckShield Audit Report #: 2024-216Public",
+            "status": "Status This issue has been mitigated as the team conﬁrms the use of a multi-sig to manage"
+        }
+    ]
+}

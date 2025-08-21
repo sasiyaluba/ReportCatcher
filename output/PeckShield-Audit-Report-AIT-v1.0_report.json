@@ -1,0 +1,37 @@
+{
+    "audit_report_name": "",
+    "project_vuln_github": "https://github.com/[anonymous]/AIT.git/commit/04ad035",
+    "project_fixed_github": "https://github.com/[anonymous]/AIT.git/commit/8798734",
+    "findings": [
+        {
+            "title": "Necessity of Single-Shot Address Conﬁguration",
+            "code": "function init ( address _ait ) public onlyOwner {\nAIT = IERC20 ( _ait );\nDAY_SECONDS = 86400;\n}",
+            "link": null,
+            "description": "To engage the community, AIThas a core InvestAITNew contract which contains the logic to conﬁgure\nthe AITtoken address. While reviewing the contract logic, we notice an issue that may allow the\nprivileged owner to repeatedly initialize the AITtoken address.\nTo elaborate, we show below the related init()routine. The current logic properly assigns AIT\ntoken address. However, it comes to our attention that this routine allows for repeated address\nassignment. For improved conﬁdence, we strongly suggest to make the initialization only once,\nblocking any further attempt to re-initialize the token contract.\nListing 3.1: InvestAITNew::init()",
+            "severity": "Medium",
+            "tag": "Coding Practices [4]",
+            "recommendation": "Recommendation Revisit the above initialization routine to ensure it can only be called once.",
+            "status": "Status The issue has been ﬁxed by this commit: 8798734."
+        },
+        {
+            "title": "Improved Referral Reward Accounting in InvestAITNew",
+            "code": "uint8 [11] memory percentArr = [6, 5, 4, 3, 2, 1, 2, 3, 4, 5, 6];\nfor ( uint256 i = 0; i < 11; i ++) {\n// the inviter\nif ( userInfo [ currAccount ]. inviter == address ( this )) {\nbreak ;\n}\naddress currentInviter = userInfo [ currAccount ]. inviter ;\nif (! userLastInvestFinished ( currentInviter )) {\nInvestInfo storage inviterLastInvestInfo = userInfo [ currentInviter ].\nuint256 rewards = Math . min ( amount , inviterLastInvestInfo . investAmount ).\ninviterLastInvestInfo . pendingReferRewards = inviterLastInvestInfo .\n}\ncurrAccount = currentInviter ;\n}",
+            "link": null,
+            "description": "AIThas a built-in referral system that allows to reward referrals with the purpose of engaging commu-\nnity. While examining the referral-related reward accounting logic, we notice current implementation\ncan be improved.\nTo elaborate, we show below the code snippet from the related investAIT() routine. To reward\nreferrals, the logic iterates the chain of referrals and reward the inviter based on the hard-code reward\nrate. It comes to our attention that the validity of an inviter is based on the address comparison with\nuserInfo[currAccount].inviter == address(this) (line 204), which should be revised as currAccount\n==address(0)|| userInfo[currAccount].inviter == owner() .\ninvestInfo [ userInfo [ currentInviter ]. investInfo . length - 1];\nmul ( percentArr [i]). div (100) ;\npendingReferRewards . add ( rewards );\nListing 3.2: InvestAITNew::investAIT()",
+            "severity": "Low",
+            "tag": "Coding Practices [4]",
+            "recommendation": "Recommendation Revise the above routine to properly check the inviter validity.",
+            "status": "Status The issue has been ﬁxed by this commit: 8798734."
+        },
+        {
+            "title": "Trust Issue of Admin Keys",
+            "code": "function setAddresses ( address _foundationAddress , address _miningAddress ) public\nfoundationAddress = _foundationAddress ;\nminingAddress = _miningAddress ;\n}\nfunction setDaySeconds ( uint256 daySeconds ) public onlyOwner {\nDAY_SECONDS = daySeconds ;\n}\nfunction setVIPInfo (\nuint256 vipLevel ,\nuint256 maxAccounts , uint256 investAmount ,\nuint256 maxProfitAmount , uint256 releaseAmountEachDay\n) public onlyOwner {\nif ( vipLevel >= 3) revert VIPLevelMustFrom0To3 ();\nvipInfo [ vipLevel ]. maxAccounts = maxAccounts ;\nvipInfo [ vipLevel ]. currAccounts = 0;\nvipInfo [ vipLevel ]. investAmount = investAmount ;\nvipInfo [ vipLevel ]. maxProfitAmount = maxProfitAmount ;\nvipInfo [ vipLevel ]. releaseAmountEachDay = releaseAmountEachDay ;\n}\nfunction addVIPMaxAccounts (\nuint256 vipLevel ,\nuint256 addMaxAccounts\n) public onlyOwner {\nif ( vipLevel >= 3) revert VIPLevelMustFrom0To3 ();\nvipInfo [ vipLevel ]. maxAccounts = vipInfo [ vipLevel ]. maxAccounts .add ( addMaxAccounts\n}\nfunction setPause ( bool pause ) public onlyOwner {\nif ( pause ) {\n_pause ();\n}\nelse {\n_unpause ();\n}\n}\nfunction withdrawETH ( uint256 amount ) public onlyOwner {\nif ( amount == 0) revert WithdrawETHZeroAmount ();\nuint256 balance = address ( this ). balance ;\nif ( balance < amount ) revert WithdrawETHInsufficientBalance (amount , balance );\npayable ( owner ()). sendValue ( amount );\n}\nfunction withdrawETHAll () public onlyOwner {\nuint256 balance = address ( this ). balance ;\nif ( balance == 0) revert WithdrawETHZeroAmount ();\npayable ( owner ()). sendValue ( balance );\n}\nfunction withdrawERC20 ( address token , uint256 amount ) public onlyOwner {\nif ( amount == 0) revert WithdrawERC20ZeroAmount ( token );\nuint256 balance = IERC20 ( token ). balanceOf ( address ( this ));\nif ( balance < amount ) revert WithdrawERC20InsufficientBalance (token , amount ,\nIERC20 ( token ). safeTransfer ( owner () , amount );\n}\nfunction withdrawERC20All ( address token ) public onlyOwner {\nuint256 balance = IERC20 ( token ). balanceOf ( address ( this ));\nif ( balance == 0) revert WithdrawERC20ZeroAmount ( token );\nIERC20 ( token ). safeTransfer ( owner () , balance );\n}",
+            "link": null,
+            "description": "In the AITprotocol, there is a special administrative account, i.e., owner. This owneraccount plays a\ncritical role in governing and regulating the system-wide operations (e.g., conﬁgure various settings,\npause the contract, and withdraw funds). It also has the privilege to control or govern the ﬂow of\nassets within the protocol contracts. In the following, we examine the privileged account and the\nrelated privileged accesses in current contracts.\nonlyOwner {\n);\n13/17 PeckShield Audit Report #: 2025-098Public\nListing 3.3: Example Privileged Operations in InvestAITNew\nbalance );\nListing 3.4: Example Privileged Operations in EmergencyInterfaceInstance\nWe understand the need of the privileged functions for proper contract operations, but at the\nsame time the extra power to these privileged accounts may also be a counter-party risk to the\ncontract users. Therefore, we list this concern as an issue here from the audit perspective and highly\nrecommend making these privileges explicit or raising necessary awareness among protocol users.",
+            "severity": "Medium",
+            "tag": "Security Features [3]",
+            "recommendation": "Recommendation Promptly transfer the privileged account to the intended DAO-like governance\ncontract. All changes to privileged operations may need to be mediated with necessary timelocks.\nEventually, activate the normal on-chain community-based governance life-cycle and ensure the in-\ntended trustless nature and high-quality distributed governance.\n14/17 PeckShield Audit Report #: 2025-098Public",
+            "status": "Status The issue has been resolved with the removal of non-essential admin account."
+        }
+    ]
+}

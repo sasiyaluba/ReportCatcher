@@ -1,0 +1,37 @@
+{
+    "audit_report_name": "",
+    "project_vuln_github": "https://github.com/FEGrox/FeeConverter.git/commit/637cba7",
+    "project_fixed_github": "https://github.com/FEGrox/FeeConverter.git/commit/efae3d2",
+    "findings": [
+        {
+            "title": "Incorrect setDestinations() Logic in FeeConverterLogic",
+            "code": "function setDestinations ( address dest0 , address dest1 , address dest2 , uint256 rate0 ,\nrequire ( msg . sender == owner , \"You do not have permission \");\nrequire ( rate0 + rate1 + rate2 == 100 , \" must be 100% \");\nrequire ( dest0 != address (0) dest1 != address (0) dest2 != address (0) , \" all\nif( rate0 == 0) {\nrequire ( dest0 == address (0) , \" inv0 \");\ndis . one = dest0 ;\ndis .r0 = rate0 ;\n}\nif( rate1 == 0) {\nrequire ( dest1 == address (0) , \" inv1 \");\ndis . two = dest1 ;\ndis .r1 = rate1 ;\n}\nif( rate2 == 0) {\nrequire ( dest2 == address (0) , \" inv1 \");\ndis . three = dest2 ;\ndis .r2 = rate2 ;\n}\n}",
+            "link": null,
+            "description": "DeFiprotocolstypicallyhaveanumberofsystem-wideparametersthatcanbedynamicallyconﬁgured\non demand. The audited FeeConverter contract is no exception. Speciﬁcally, if we examine the\nFeeConverter contract, it has deﬁned a number of protocol-wide risk parameters, such as dis.r0,dis\n.r1, and dis.r3. In the following, we show the corresponding routines that allow for their changes.\nuint256 rate1 , uint256 rate2 ) external {\ncannot be address 0\");\n11/16 PeckShield Audit Report #: 2024-149Public\nListing 3.1: FeeConverterLogic::setDestinations()\nThese parameters deﬁne various aspects of the protocol operation and maintenance and need\nto exercise extra care when conﬁguring or updating them. Our analysis shows the update logic on\nthese parameters can be improved by applying more rigorous sanity checks. For example, current\nimplementation should be revised to ensure these parameters are conﬁgured regardless of the given\nvalues of rate0,rate1, and rate2.",
+            "severity": "Medium",
+            "tag": "Coding Practices [5]",
+            "recommendation": "Recommendation Revise the above routine to ensure these protocol parameters are properly\nconﬁgured.",
+            "status": "Status The issue has been ﬁxed by this commit: efae3d2."
+        },
+        {
+            "title": "Improved Input Validation in FeeConverterLogic::cont()",
+            "code": "function cont ( address token , uint256 fees , address user ) external nonReentrant {\naddress D = DATA_READ (); fees ;\nrequire ( Reader (D). isSD ( token ) && msg . sender == SD , \" not sd\");\nif (! convertPause ){\nuint256 a;\naddress swap = Reader ( token ). uniswapV2Pair ();\nuint256 bal = IERC20 ( token ). balanceOf ( swap );\nif( IERC20 (SD). balanceOf ( swap ) > 0) {\n( bool b, uint256 t) = isConvertable (D);\nif(b) {\na = t > bal / 1000 ? bal / 1000 : t;\nswapTokens (user , a, D);\n}\n}\n}\n}",
+            "link": null,
+            "description": "As mentioned earlier, the FeeConverter contract is used to convert protocol fee via threshold. In\nthe process of examining the fee-conversion logic, we notice the core conversion function can be\nimproved in validating the given user input.\nTo elaborate, we show below the related routine, i.e., cont(). It basically checks whether the\ncondition to convert is met. If yes, the helper routine of swapTokens() is called for actual conver-\nsion. However, the ﬁrst given input argument of tokencan be better validated with the following\nrequirement: i.e., require(Reader(D).isSD(token)&& msg.sender == SD && token == SD) (line 374).\n12/16 PeckShield Audit Report #: 2024-149Public\nListing 3.2: FeeConverterLogic::cont()",
+            "severity": "Low",
+            "tag": "Business Logic [6]",
+            "recommendation": "Recommendation Revisit the above routine to properly validate the user input token address\nto convert.",
+            "status": "Status The issue has been ﬁxed by the following commit: efae3d2."
+        },
+        {
+            "title": "Trust Issue of Admin Keys",
+            "code": "function setConvertThreshold ( uint256 amt ) external {\nrequire ( msg . sender == owner , \"You do not have permission \");\nrequire ( amt <= 500 && amt >= 1, \" 0.1 -500 \");\nconvertThreshold = amt ;\n}\nfunction setDistributeThreshold ( uint256 amt ) external {\nrequire ( msg . sender == owner , \"You do not have permission \");\nrequire ( amt >= 1e12 , \"1e12 >\");\ndistributeThreshold = amt ;\n}\nfunction setConvertPause ( bool _bool ) external {\nrequire ( msg . sender == owner , \" only owner \");\nconvertPause = _bool ;\n}\nfunction setConvertTo ( address to) external {\nrequire ( msg . sender == owner , \" only owner \");\nrequire (to != SD , \" not itself \");\nconvertTo = to;\n}\nfunction saveLostTokens ( address toSave ) external { // save any lost toke\nrequire ( msg . sender == owner , \"You do not have permission \");\nuint256 toSend = IERC20 ( toSave ). balanceOf ( address ( this ));\nif( toSend > 0) {\nTransferHelper . safeTransfer ( toSave , owner , toSend );\n}\nif( address ( this ). balance > 0) {\nTransferHelper . safeTransferETH (owner , address ( this ). balance );\n}\n}\nfunction setDestinations ( address dest0 , address dest1 , address dest2 , uint256 rate0 ,",
+            "link": null,
+            "description": "In the FeeConverterLogic contract, there is a privileged account, i.e., owner, that can rescue tokens\nfrom the contract. Our analysis shows that the privileged account need to be scrutinized. In the\nfollowing, we show the function potentially aﬀected by the privilege of the owneraccount.\n13/16 PeckShield Audit Report #: 2024-149Public\nuint256 rate1 , uint256 rate2 ) external {... }\nListing 3.3: Example Privileged Operations in FeeConverterLogic\nWe understand the need of the privileged function for contract maintenance, but at the same\ntime the extra power to the ownermay also be a counter-party risk to the protocol users. It is\nworrisome if the privileged owneraccount is plain EOA account. Note that a multi-sig account could\ngreatly alleviate this concern, though it is still far from perfect. Speciﬁcally, a better approach is to\neliminate the administration key concern by transferring the role to a community-governed DAO.",
+            "severity": "Medium",
+            "tag": "Security Features [4]",
+            "recommendation": "Recommendation Promptly transfer the privileged account to the intended DAO-like governance\ncontract. All changed to privileged operations may need to be mediated with necessary timelocks.\nEventually, activate the normal on-chain community-based governance life-cycle and ensure the in-\ntended trustless nature and high-quality distributed governance.",
+            "status": "Status This issue has been mitigated as the team conﬁrms they plan to use multi-sig for the"
+        }
+    ]
+}

@@ -1,0 +1,6 @@
+{
+    "audit_report_name": "",
+    "project_vuln_github": "https://github.com/Jungle-Road/jungleroad-contract.git/commit/b58252b",
+    "project_fixed_github": "https://github.com/Jungle-Road/jungleroad-contract.git/commit/22cd541",
+    "findings": []
+}

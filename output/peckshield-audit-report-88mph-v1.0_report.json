@@ -1,0 +1,57 @@
+{
+    "audit_report_name": "",
+    "project_vuln_github": "",
+    "project_fixed_github": "",
+    "findings": [
+        {
+            "title": "Possible Front-Running Resulting Losing Ownership",
+            "code": "function i n i t ( ) public {\nrequire ( ! i n i t i a l i z e d , \" MPHToken : initialized \" ) ;\ni n i t i a l i z e d = true ;\n\n_transferOwnership ( msg.sender ) ;\n}",
+            "link": null,
+            "description": "The 88mph protocol is a ﬁxed-rate yield-generation protocol which pools the deposits together. It\nputs the deposited DAI into a single pool, from which users can withdraw a deposit once its deposit\nperiod is over. Users will receive MPH tokens after deposits from MPHToken contract.\nAfter the MPHTokencontract is deployed, the init()function will be called to initialize the contract\nand announce ownership.\nListing 3.1: MPHToken.sol\nHowever, the initfunction is deﬁned as publicand anyone can call this function to take the\nownership of MPHToken. As a result, right after the MPHToken contract is deployed, an attacker can use\nhigh gas fee to init()the contract ﬁrst. This would cause front-running and no one is able to take\nback the ownership anymore.",
+            "severity": "Medium",
+            "tag": "Business Logic [4]",
+            "recommendation": "Recommendation Use onlyOwner forinit()function.",
+            "status": "Status This issue has been conﬁrmed by the team. However, the MPHToken contract has been"
+        },
+        {
+            "title": "Redundant Check in Market::constructor()",
+            "code": "constructor (\naddress _provider ,\naddress _aToken ,\naddress _ s t a b l e c o i n\n)public {\n// Verify input addresses\nrequire (\n_provider != address (0) &&\n_aToken != address (0) &&\n_ s t a b l e c o i n != address (0) ,\n\" AaveMarket : An input address is 0\"\n) ;\nrequire (\n_provider . i s C o n t r a c t ( ) &&\n_aToken . i s C o n t r a c t ( ) &&\n_ s t a b l e c o i n . i s C o n t r a c t ( ) ,\n\" AaveMarket : An input address is not a contract \"\n) ;\n\np r o v i d e r = I L e n d i n g P o o l A d d r e s s e s P r o v i d e r ( _provider ) ;\ns t a b l e c o i n = ERC20( _ s t a b l e c o i n ) ;\naToken = ERC20( _aToken ) ;\n}",
+            "link": null,
+            "description": "As we introduced in Section 3.1, 88mph pools the deposits together and deposits them to diﬀerent\nmarketstoearninterests. Take AaveMarket forexample, thedeployerhastoprovide _provider ,_aToken\nand _stablecoin to the constructor which will be used in depositand withdraw. The constructor has\nto make sure these addresses are not address(0) and they are contracts.\nListing 3.2: AaveMarket.sol\nHowever, address(0) won’t pass the check of isContract() . So the ﬁrst check on address(0) is\nredundant. Therefore, the ﬁrst requirecould be safely removed.\nThe same problem exists in CompoundERC20Market ,HarvestMarket and YVaultMarket .",
+            "severity": "Medium",
+            "tag": "Coding Practices [3]",
+            "recommendation": "Recommendation Remove the ﬁrst check that the input address shouldn’t be address(0) .\n12/19 PeckShield Audit Report #: 2020-129Public\n23 constructor (\n24 address _provider ,\n25 address _aToken ,\n26 address _ s t a b l e c o i n\n27 )public {\n28 require (\n29 _provider . i s C o n t r a c t ( ) &&\n30 _aToken . i s C o n t r a c t ( ) &&\n31 _ s t a b l e c o i n . i s C o n t r a c t ( ) ,\n32 \" AaveMarket : An input address is not a contract \"\n33 ) ;\n34\n35 p r o v i d e r = I L e n d i n g P o o l A d d r e s s e s P r o v i d e r ( _provider ) ;\n36 s t a b l e c o i n = ERC20( _ s t a b l e c o i n ) ;\n37 aToken = ERC20( _aToken ) ;\n38 }\nListing 3.3: AaveMarket.sol",
+            "status": "StatusThisissuehasbeenﬁxedinthecommit: 29c81174bd1652633821e517503bce1435bf08f9."
+        },
+        {
+            "title": "Gas Optimization in DInterest::_deposit()",
+            "code": "function d e p o s i t ( uint256 amount , uint256 maturationTimestamp )\nexternal\nnonReentrant\n{\n_deposit ( amount , maturationTimestamp ) ;\n}\nfunction _deposit ( uint256 amount , uint256 maturationTimestamp ) i n t e r n a l {\n// Cannot deposit 0\nrequire ( amount > 0 , \" DInterest : Deposit amount is 0\" ) ;\n\n// Ensure deposit amount is not more than maximum\nrequire (\namount >= MinDepositAmount && amount <= MaxDepositAmount ,\n\" DInterest : Deposit amount out of range \"\n) ;\n\n// Ensure deposit period is at least MinDepositPeriod\nuint256 d e p o s i t P e r i o d = maturationTimestamp . sub ( now) ;\nrequire (\nd e p o s i t P e r i o d >= MinDepositPeriod &&\nd e p o s i t P e r i o d <= MaxDepositPeriod ,\n\" DInterest : Deposit period out of range \"\n) ;\n\n// Update totalDeposit\nt o t a l D e p o s i t = t o t a l D e p o s i t . add ( amount ) ;\n\n// Update funding related data\nuint256 i d = d e p o s i t s . length . add (1) ;\nunfundedUserDepositAmount = unfundedUserDepositAmount . add ( amount ) ;\n\n// Calculate interest\nuint256 interestAmount = c a l c u l a t e I n t e r e s t A m o u n t ( amount , d e p o s i t P e r i o d ) ;\nrequire ( interestAmount > 0 , \" DInterest : interestAmount == 0\" ) ;\n\n// Update totalInterestOwed\nt o t a l I n t e r e s t O w e d = t o t a l I n t e r e s t O w e d . add ( interestAmount ) ;\n\n// Mint MPH for msg. sender\nuint256 mintMPHAmount = mphMinter . mintDepositorReward (\nmsg.sender ,\namount ,\nd e p o s i t P e r i o d ,\ninterestAmount\n) ;\n\n// Record deposit data for ‘msg .sender ‘\nd e p o s i t s . push (\nDeposit ({\namount : amount ,\nmaturationTimestamp : maturationTimestamp ,\nintere stOwed : interestAmount ,\ni n i t i a l M o n e y M a r k e t I n c o m e I n d e x : moneyMarket . incomeIndex ( ) ,\na c t i v e : true ,\nf i n a l S u r p l u s I s N e g a t i v e : false ,\nf i n a l S u r p l u s A m o u n t : 0 ,\nmintMPHAmount : mintMPHAmount ,\ndepositTimestamp : now\n})\n) ;\n\n// Transfer ‘amount ‘ stablecoin to DInterest\ns t a b l e c o i n . s a f e T r a n s f e r F r o m ( msg.sender ,address (t h i s ) , amount ) ;\n\n// Lend ‘amount ‘ stablecoin to money market\ns t a b l e c o i n . s a f e I n c r e a s e A l l o w a n c e ( address ( moneyMarket ) , amount ) ;\nmoneyMarket . d e p o s i t ( amount ) ;\n\n// Mint depositNFT\ndepositNFT . mint ( msg.sender , i d ) ;\n\n// Emit event\nemit EDeposit (\nmsg.sender ,\nid ,\namount ,\nmaturationTimestamp ,\ninterestAmount ,\nmintMPHAmount\n) ;\n}\nfunction setMinDepositAmount ( uint256 newValue ) external onlyOwner {\nrequire ( newValue <= MaxDepositAmount , \" DInterest : invalid value \" ) ;\nMinDepositAmount = newValue ;\nemit ESetParamUint ( msg.sender ,\" MinDepositAmount \" , newValue ) ;\n}",
+            "link": null,
+            "description": "Users can deposit DAI into DInterest contract for ﬁxed-rate APY. And MPHToken contract will mint\nMPH tokens to users according to the amounts they deposit. The owner of DInterest contract sets\nthe MinDepositAmount and MaxDepositAmount . When users deposits by calling the deposit() function,\nthe amountshould be bigger than MinDepositAmount and less than MaxDepositAmount .\nListing 3.4: DInterest . sol\n13/19 PeckShield Audit Report #: 2020-129Public\n14/19 PeckShield Audit Report #: 2020-129Public\nListing 3.5: DInterest . sol\nHowever, every time the users deposits, the _deposit() routine also checks that the amountshould\nbe bigger than 0. This check can be safely removed if setMinDepositAmount() checks that the newValue\nis bigger than 0.\nListing 3.6: DInterest . sol",
+            "severity": "Informational",
+            "tag": "Coding Practices [3]",
+            "recommendation": "Recommendation Check the newValue is bigger than 0.\n500 function setMinDepositAmount ( uint256 newValue ) external onlyOwner {\n501 require ( newValue <= MaxDepositAmount , \" DInterest : invalid value \" ) ;\n502 require ( newValue > 0 , \" DInterest : invalid value \" ) ;\n503 MinDepositAmount = newValue ;\n504 emit ESetParamUint ( msg.sender ,\" MinDepositAmount \" , newValue ) ;\n505 }\nListing 3.7: DInterest . sol",
+            "status": "StatusThisissuehasbeenﬁxedinthecommit: e61e51ea47a4b759aa48688eab8a6773fce3d89e."
+        },
+        {
+            "title": "Unsafe Ownership Transition",
+            "code": "function t r a n s f e r O w n e r s h i p ( address newOwner ) public v i r t u a l onlyOwner {\nrequire ( newOwner != address (0) , \" Ownable : new owner is the zero address \" ) ;\nemit O w n e r s h i p T r a n s f e r r e d ( _owner , newOwner ) ;\n_owner = newOwner ;\n}",
+            "link": null,
+            "description": "In 88mph, the Ownablecontract is widely used for ownership management in many contracts such as\nDInterest ,NFT, etc. When the contract owner needs to transfer the ownership to another address,\nshe could invoke the transferOwnership() function with a newOwner address.\nListing 3.8: Ownable.sol\nHowever, if the newOwner is not the exact address of the new owner (e.g., due to a typo), nobody\ncould own that contract anymore.",
+            "severity": "Low",
+            "tag": "Business Logic [4]",
+            "recommendation": "Recommendation Implement a two-step ownership transfer mechanism that allows the new\nowner to claim the ownership by signing a transaction.\n36 function t r a n s f e r O w n e r s h i p (\n37 address newOwner\n38 )\n39 external\n40 onlyOwner\n41 {\n42 require ( newOwner != address (0) , \" Owned : Address must not be null \" ) ;\n43 require ( candidateOwner != newOwner , \" Owned : Same candidate owner \" ) ;\n44 candidateOwner = newOwner ;\n45 }\n46\n47 function claimOwner ( )\n48 external\n49 {\n50 require ( candidateOwner == msg.sender ,\" Owned : Claim ownership failed \" ) ;\n51 owner = candidateOwner ;\n52 emit OwnerChanged ( candidateOwner ) ;\n53 }\nListing 3.9: Ownable.sol\n16/19 PeckShield Audit Report #: 2020-129Public",
+            "status": "Status This issue has been conﬁrmed by the team. However, the contracts have been deployed"
+        },
+        {
+            "title": "Unused Events in MPHIssuanceModel01",
+            "code": "event ESetParamAddress (\naddress indexed sender ,\ns t r i n g indexed paramName ,\naddress newValue\n) ;",
+            "link": null,
+            "description": "The MPHIssuanceModel01 contract is used to compute the MPH amount to reward to depositors and\nfunders. In this contract, there is an unused event, ESetParamAddress , which could be safely removed.\nListing 3.10: MPHIssuanceModel01.sol",
+            "severity": "Informational",
+            "tag": "Coding Practices [3]",
+            "recommendation": "Recommendation Remove the unused event.",
+            "status": "Status This issue has been conﬁrmed by the team. However, the MPHIssuanceModel01 contract"
+        }
+    ]
+}

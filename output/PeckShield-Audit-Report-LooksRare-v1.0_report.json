@@ -1,0 +1,27 @@
+{
+    "audit_report_name": "",
+    "project_vuln_github": "https://github.com/LooksRare/looksrare-contracts.git/commit/8a3c388",
+    "project_fixed_github": "",
+    "findings": [
+        {
+            "title": "Timely Update Reward During Reward Rate Changes",
+            "code": "function updateRewards ( uint256 reward , uint256 rewardDurationInBlocks ) external\n// Adjust the current reward per block\nif ( block . number >= periodEndBlock ) {\ncurrentRewardPerBlock = reward / rewardDurationInBlocks ;\n} else {\ncurrentRewardPerBlock =\n( reward + (( periodEndBlock - block . number ) * currentRewardPerBlock )) /\nrewardDurationInBlocks ;\n}\n\nlastUpdateBlock = block . number ;\nperiodEndBlock = block . number + rewardDurationInBlocks ;\n\nemit NewRewardPeriod ( rewardDurationInBlocks , currentRewardPerBlock , reward );\n}",
+            "link": null,
+            "description": "The FeeSharingSystem contractprovidesanincentivemechanismthatrewardsthestakingofsupported\nasset ( LooksRare token) with the rewardToken . Staking users are rewarded in proportional to their\nshare of tokens in the reward pool.\nThe rate of the reward in the reward pool can be dynamically adjusted via updateRewards() . When\nanalyzing the reward rate update routine updateRewards() , we notice the need of timely invoking it in\nharvest()/deposit()/withdraw()/withdrawAll() to update the reward distribution before the new rate\nof reward becomes eﬀective. If the reward distribution is not immediately updated before changing\nthe reward rate, certain situations may be crafted to create an unfair reward distribution.\nonlyOwner {\n11/15 PeckShield Audit Report #: 2022-031Public\nListing 3.1: FeeSharingSystem::updateRewards()",
+            "severity": "Low",
+            "tag": "Business Logic [3]",
+            "recommendation": "Recommendation Timely invoke harvest()/deposit()/withdraw()/withdrawAll() functions be-\nfore calling the updateRewards() function.",
+            "status": "StatusTeam has acknowledged this issue andplans to only ( 1) call the updateRewards() function"
+        },
+        {
+            "title": "Oversized Rewards May Lock All Pool Stakes",
+            "code": "* 280 ), especially when the currentRewardPerBlock is largely controlled by an external entity\nfunction updateRewards ( uint256 reward , uint256 rewardDurationInBlocks ) external\n// Adjust the current reward per block\nif ( block . number >= periodEndBlock ) {\ncurrentRewardPerBlock = reward / rewardDurationInBlocks ;\n} else {\ncurrentRewardPerBlock =\n( reward + (( periodEndBlock - block . number ) * currentRewardPerBlock )) /\nrewardDurationInBlocks ;\n}\n\nlastUpdateBlock = block . number ;\nperiodEndBlock = block . number + rewardDurationInBlocks ;\n\nemit NewRewardPeriod ( rewardDurationInBlocks , currentRewardPerBlock , reward );\n}\nfunction _rewardPerToken ( ) i n t e r n a l view returns (uint256 ) {\ni f( t o t a l S h a r e s == 0) {\nreturn rewardPerTokenStored ;\n}\nreturn\nrewardPerTokenStored +\n( ( _lastRewardBlock ( ) −l a s t U p d a t e B l o c k ) ∗( currentRewardPerBlock ∗\nt o t a l S h a r e s ;\n}",
+            "link": null,
+            "description": "In this section, we continue to examine the FeeSharingSystem logic and focus on the _rewardPerToken()\nroutine. This routine is responsible for calculating the reward rate for each staked token.\nOur analysis leads to the discovery of a potential pitfall when a new oversized reward amount\nis added into the pool. In particular, as the _rewardPerToken() routine involves the multiplication\nof three uint256integer, it is possible for their multiplication to have an undesirable overﬂow (lines\n(through the updateRewards() function).\nonlyOwner {\n12/15 PeckShield Audit Report #: 2022-031Public\nListing 3.2: FeeSharingSystem::updateReward()\nPRECISION_FACTOR) ) /\nListing 3.3: FeeSharingSystem::_rewardPerToken()\nThis issue is made possible if the reward amount is given as the argument to updateRewards() such\nthat the calculation of currentRewardPerBlock.mul(1e18) always overﬂows, hence locking all deposited\nfunds. Note that an authentication check on the caller of updateRewards() greatly alleviates such\nconcern. Currently, only the owneraddress is able to call updateRewards() . Apparently, if the owner is\na normal address, it may put users’ funds at risk. To mitigate this issue, it is important to transfer the\nownership to the governance and ensure the given reward amount will not be oversized to overﬂow\nand lock users’ funds.",
+            "severity": "Medium",
+            "tag": "Numeric Errors [4]",
+            "recommendation": "Recommendation Ensure the reward amount is appropriate, without resulting in overﬂowing\nand locking users’ funds.",
+            "status": "Status The team has conﬁrmed that the updateRewards() function can only be called by the"
+        }
+    ]
+}

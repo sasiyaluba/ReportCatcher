@@ -1,0 +1,37 @@
+{
+    "audit_report_name": "",
+    "project_vuln_github": "https://github.com/nreddy-eterna/ﬂashhype-audit.git/commit/752a481",
+    "project_fixed_github": "",
+    "findings": [
+        {
+            "title": "Improved Constructor Logic in Hyperﬂash",
+            "code": "function initialize ( address _feeAddress , address _delegator ) public initializer {\n__ERC20_init (\" flashHYPE \", \" fHYPE \");\n__Ownable_init ();\nrequire ( _feeAddress != address (0) , \" Fee address cannot be zero \");\nrequire ( _delegator != address (0) , \" Delegator address cannot be zero \");\nfeeAddress = _feeAddress ;\ndelegator = _delegator ;\n}",
+            "link": null,
+            "description": "To facilitate possible future upgrade, the Hyperflash contract is instantiated as a proxy with actual\nlogic contracts in the backend. While examining the related contract construction and initialization\nlogic, we notice current construction can be improved.\nIn the following, we show its initialization routine. We notice its constructor does not have any\npayload. With that, it can be improved by adding the following statement, i.e., _disableInitializers\n();. Note this statement is called in the logic contract where the initializer is locked. Therefore any\nuser will not able to call the initialize() function in the state of the logic contract and perform any\nmalicious activity. Note that the proxy contract state will still be able to call this function since the\nconstructor does not eﬀect the state of the proxy contract.\nListing 3.1: Hyperflash::initialize()",
+            "severity": "Low",
+            "tag": "Coding Practices [4]",
+            "recommendation": "Recommendation Improvetheabove-mentionedconstructorroutineinthe Hyperflash contract.\n11/16 PeckShield Audit Report #: 2025-052Public",
+            "status": "Status This issue has been conﬁrmed."
+        },
+        {
+            "title": "Improved Ether Transfer With Necessary Reentrancy Guard",
+            "code": "function unstake ( uint256 flashHYPEAmount ) public {\nrequire ( flashHYPEAmount > 0, \" Cannot unstake 0 flashHYPE \");\nrequire ( balanceOf ( msg. sender ) >= flashHYPEAmount , \" Insufficient flashHYPE\nrequire ( feeAddress != address (0) , \" Fee address not set \");\nuint256 totalFlashHYPE = totalSupply ();\nuint256 hypeToReturn = ( flashHYPEAmount * totalHYPE ) / totalFlashHYPE ;\nuint256 fee = ( hypeToReturn * 10) / 10000; // 0.10%\nuint256 netHYPEToUser = hypeToReturn - fee ;\n_burn ( msg . sender , flashHYPEAmount );\nrequire ( totalSupply () + flashHYPEAmount == totalFlashHYPE , \" Burn failed \");\ntotalHYPE -= hypeToReturn ;\nif ( address ( this ). balance >= hypeToReturn ) {\n// There ’s enough flashHYPE in the contract to pay out the user\npayable ( msg . sender ). transfer ( netHYPEToUser );\npayable ( feeAddress ). transfer ( fee );\nemit Unstaked (msg. sender , flashHYPEAmount , netHYPEToUser , fee );\n} else {\n// Not enough flashHYPE in the contract to pay out the user\ndebt [ msg . sender ] += netHYPEToUser ;\nunresolvedDebt += netHYPEToUser ;\nemit DebtRecorded ( msg. sender , netHYPEToUser );\n}\n}",
+            "link": null,
+            "description": "The HyperFlash protocol allows HYPEtoken holders to stake their tokens and receive a liquid staking\ntoken (called flashHYPE ) while capturing additional yield from MEVopportunities. In the process of\nexamining the staking/unstaking mechanism, we notice a possible issue that may arise from the\nnative coin transfer.\nTo elaborate, we show below the code snippet of the related unstake() routine, which allows to\nunstake to withdraw native coin after fee deduction (e.g., Ether). We notice that this routine directly\ncalls the native transfer() routine (lines 70 * 71) to transfer Ether. However, the transfer() is not\nrecommended to use any more since the EIP-1884 may increase the gas cost and the 2300gas limit\nmay be exceeded. There is a helpful blog stop-using-soliditys-transfer-now that explains why the\ntransfer() is not recommended any more.\nbalance \");\n12/16 PeckShield Audit Report #: 2025-052Public\nListing 3.2: Hyperflash::unstake()",
+            "severity": "Low",
+            "tag": "Coding Practices [4]",
+            "recommendation": "Recommendation Revisit the above-mentioned routine to transfer ETHusing call(). Note it\nalso aﬀects other two routines, i.e., delegate() and resolve() .",
+            "status": "Status This issue has been conﬁrmed."
+        },
+        {
+            "title": "Trust Issue of Admin Keys",
+            "code": "// Add yield to the contract\nfunction addYield () external payable onlyOwner {\nrequire ( msg . value > 0, \" Cannot add 0 HYPE as yield \");\ntotalHYPE += msg . value ;\n}\n\n// Delegate HYPE to the delegator address (a multi -sig that handles the delegation\nfunction delegate ( uint256 amount ) external onlyOwner {\nrequire ( amount <= address ( this ). balance , \"Not enough HYPE \");\npayable ( delegator ). transfer ( amount );\n}",
+            "link": null,
+            "description": "In the Hyperflash protocol, there is a privileged owneraccount that plays a critical role in governing\nand regulating the protocol-wide operations (e.g., delegate funds, add yield, and upgrade proxy). It\nalso has the privilege to control or govern the ﬂow of assets managed by this protocol. Our analysis\nshows that the privileged account needs to be scrutinized. In the following, we examine the privileged\naccount and the related privileged accesses in current contracts.\non the native chain )\nListing 3.3: Example Privileged Functions in Hyperflash\n13/16 PeckShield Audit Report #: 2025-052Public\nNote that if the privileged owneraccount is a plain EOA account, this may be worrisome and pose\ncounter-party risk to the exchange users. A multi-sig account could greatly alleviate this concern,\nthough it is still far from perfect. Speciﬁcally, a better approach is to eliminate the administration key\nconcern by transferring the role to a community-governed DAO. In the meantime, a timelock-based\nmechanism can also be considered as mitigation.\nMoreover, it should be noted that current contract has the support of being deployed behind a\nproxy. And there is a need to properly manage the proxy-admin privileges as they fall in this trust\nissue as well.",
+            "severity": "Medium",
+            "tag": "Security Features [3]",
+            "recommendation": "Recommendation Promptly transfer the privileged account to the intended DAO-like governance\ncontract. All changed to privileged operations may need to be mediated with necessary timelocks.\nEventually, activate the normal on-chain community-based governance life-cycle and ensure the in-\ntended trustless nature and high-quality distributed governance.",
+            "status": "Status This issue has been mitigated as a multisig account will be used to hold the owner"
+        }
+    ]
+}

@@ -1,0 +1,27 @@
+{
+    "audit_report_name": "",
+    "project_vuln_github": "https://github.com/airswap/airswap-protocols.git/commit/b280e97",
+    "project_fixed_github": "https://github.com/airswap/airswap-protocols.git/commit/d0131af",
+    "findings": [
+        {
+            "title": "Suggested Improvement in",
+            "code": "function cancelDurationChange () external onlyOwner {\nif ( timeUnlock <= 0) revert TimelockInactive ();\ndelete timeUnlock ;\nemit CancelDurationChange ();\n}\n\n/**\n* @notice Set unstaking duration\n* @param _duration uint256\n*/\nfunction setDuration ( uint256 _duration ) external onlyOwner {\nif ( _duration == 0) revert DurationInvalid ( _duration );\nif ( timeUnlock <= 0) revert TimelockInactive ();\nif ( block . timestamp < timeUnlock ) revert Timelocked ();\nduration = _duration ;\ndelete timeUnlock ;\nemit CompleteDurationChange ( _duration );\n}",
+            "link": null,
+            "description": "The AirSwapprotocol has a built-in Stakingsupport that can enforce a conﬁgurable timelock. While\nexamining the logic to schedule/cancel timelock to change duration, we notice a minor improvement\nthat may be made to enrich the code readability.\nIn the following, we show below the related setDuration()/cancelDurationChange() routines. We\nnotice the parameter timeUnlock is deﬁned as uint256, which means it will never become negative.\nWith that, we suggest the following if-condition of if (timeUnlock <= 0) to be revised as if (\ntimeUnlock == 0) (line 94and105respectively).\n11/15 PeckShield Audit Report #: 2023-100Public\nListing 3.1: Staking::setDuration()/cancelDurationChange()",
+            "severity": "Informational",
+            "tag": "Coding Practices [2]",
+            "recommendation": "Recommendation Improve the above if-related evaluation for better readability.",
+            "status": "Status This issue has been resolved in the following commit: d0131af."
+        },
+        {
+            "title": "Consistent Transfer Event in Staking::stake()/unstake()",
+            "code": "function stake ( uint256 _amount ) external override {\nif ( delegateAccounts [ msg. sender ] != address (0) ) {\n_stake ( delegateAccounts [ msg . sender ], _amount );\n} else {\n_stake (msg .sender , _amount );\n}\n}\n\n/**\n* @notice Unstake tokens\n* @param _amount uint256\n*/\nfunction unstake ( uint256 _amount ) external override {\naddress _account ;\ndelegateAccounts [ msg . sender ] != address (0)\n? _account = delegateAccounts [ msg. sender ]\n: _account = msg . sender ;\n_unstake ( _account , _amount );\ntoken . safeTransfer ( _account , _amount );\nemit Transfer ( _account , address (0) , _amount );\n}",
+            "link": null,
+            "description": "The staking support in AirSwapis mainly implemented in two routines: stake()and unstake() . Our\nanalysis shows the presence of certain code-level inconsistency in these two routines and the incon-\nsistency can be better resolved.\nSpeciﬁcally, we show below their implementation. It comes to our attention that the ﬁrst routine\nstake()delegates its functionality into its _stake() helper while the second routine unstake() still\nkeeps the essential token-transfering and event-emitting functionality. For consistency, we suggest to\nencapsulate the token-transfering and event-emitting logic (lines 175-176) into its _unstake() helper\nas well.\n12/15 PeckShield Audit Report #: 2023-100Public\nListing 3.2: Staking::stake()/unstake()",
+            "severity": "Informational",
+            "tag": "Coding Practices [2]",
+            "recommendation": "Recommendation Revisit the above unstake() to be consistent with its stake()counterpart.",
+            "status": "Status This issue has been resolved in the following commit: d0131af."
+        }
+    ]
+}

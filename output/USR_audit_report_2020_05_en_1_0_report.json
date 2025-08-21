@@ -1,0 +1,97 @@
+{
+    "audit_report_name": "",
+    "project_vuln_github": "",
+    "project_fixed_github": "",
+    "findings": [
+        {
+            "title": "Excessive Return Statement in transferOut()",
+            "code": "/**\n* @dev Manager function to transfer token out to earn extra savings\nbut only when the contract is not paused .\n* @param _token reserve asset , generally spaking it should be USDx .\n* @param _recipient account to receive asset .\n* @param _amount transfer amount .\n* @return bool true = success , otherwise a failure .\n*/\nfunction t r a n s f e r O u t ( address _token , address _ r e c i p i e n t , uint _amount ) external\nrequire ( doTransferOut ( _token , _ r e c i p i e n t , _amount ) ) ;\nreturn true ;\n}",
+            "link": null,
+            "description": "In USR contract, transferout() is designed to provide the token transfer function for other modules\n(e.g., DIP001). However, the function always returns true. As shown in line 145,trueis returned\nwhether transfer succeed or not, which makes the return code meaningless.\nonlyManager whenNotPaused returns (bool ) {\nListing 3.5: contracts/USR.sol",
+            "severity": "Informational",
+            "tag": "Error Conditions, Return Val-",
+            "recommendation": "",
+            "status": "ues, Status Codes [16]"
+        },
+        {
+            "title": "Gas Optimization in drip()",
+            "code": "/**\n* @dev Savings Rate Accumulation .\n* @return the most recent exchange rate , scaled by 1e27 .\n*/\nfunction d r i p ( ) public note returns (uint _tmp) {\nrequire (now >= l a s t T r i g g e r T i m e , \" drip : invalid now .\" ) ;\nuint _usr = I n t e r e s t M o d e l ( i n t e r e s t M o d e l ) . g e t I n t e r e s t R a t e ( ) ;\n_tmp = rmul ( rpow ( _usr , now *l a s t T r i g g e r T i m e , ONE) , exchangeRate ) ;\nexchangeRate = _tmp ;\nl a s t T r i g g e r T i m e = now;\n}\n// --- Math ---\nfunction rpow ( uint x ,uint n ,uint base ) i n t e r n a l pure returns (uint z ) {\nassembly {\nswitch xcase 0 {switch ncase 0 {z := base } default {z := 0}}\ndefault {\nswitch mod( n , 2) case 0 { z := base } default { z := x }\nl e t h a l f := d i v ( base , 2) // for rounding .\nfor { n := d i v ( n , 2) } n { n := d i v ( n , 2 ) } {\nl e t xx := mul ( x , x )\ni fi s z e r o ( eq ( d i v ( xx , x ) , x ) ) { revert ( 0 , 0 ) }\nl e t xxRound := add ( xx , h a l f )\ni fl t ( xxRound , xx ) { revert ( 0 , 0 ) }\nx := d i v ( xxRound , base )\ni fmod( n , 2 ) {\nl e t zx := mul ( z , x )\ni fand ( i s z e r o ( i s z e r o ( x ) ) , i s z e r o ( eq ( d i v ( zx , x ) , z ) ) ) { revert\nl e t zxRound := add ( zx , h a l f )\ni fl t ( zxRound , zx ) { revert ( 0 , 0 ) }\nz := d i v ( zxRound , base )\n}\n}\n}\n}\n}",
+            "link": null,
+            "description": "In USR contract, drip()updates exchangeRate and lastTriggerTime even in the condition of now ==\nlastTriggerTime , which is a waste of gas. Speciﬁcally, the drip()function calls rpow()to recalculate\nthe exchangeRate based on the interest rate and time. When now = lastTriggerTime , the result of the\nrpow()call would be _ usr0which is 1. Therefore, the recalculated exchangeRate would not change\nafter some no-eﬀect code which consumes gas.\nListing 3.7: contracts/USR.sol\n16/31 PeckShield Audit Report #: 2020-05Conﬁdential\n( 0 , 0 ) }\nListing 3.8: contracts/USR.sol",
+            "severity": "Informational",
+            "tag": "",
+            "recommendation": "",
+            "status": "ues, Status Codes [16]"
+        },
+        {
+            "title": "approve()/transferFrom() Race Condition",
+            "code": "USR) and then additionally spend the new amount you just approved (1 USR). This breaks the\nfunction approve ( address _spender , uint _wad) external returns (bool ) {\na l l o w a n c e [ msg.sender ] [ _spender ] = _wad ;\nemit Approval ( msg.sender , _spender , _wad) ;\nreturn true ;\n}",
+            "link": null,
+            "description": "There is a known race condition issue regarding approve()/transferFrom() [2]. Speciﬁcally, when a\nuser intends to reduce the allowed spending amount previously approved from, say, 10 USR to 1\nUSR. The previously approved spender might race to transfer the amount you initially approved (the\nuser’s intention of restricting the spender to the new amount (1 USR), not the sum of old amount\nand new amount (11 USR).\nListing 3.10: contracts/USR.sol",
+            "severity": "Low",
+            "tag": "Time and State [12]",
+            "recommendation": "",
+            "status": "ues, Status Codes [16]"
+        },
+        {
+            "title": "Wrong Variable Name",
+            "code": "/**\n* @dev Get current contract debet .\n* @return int > 0 indicates no debts ,\n* otherwise in debt , and it indicates lossing amount , scaled by 1 e18 .\n*/\nfunction e q u i t y ( ) external view returns (i n t) {\nuint _totalAmount = rmul ( t o t a l S u p p l y , getExchangeRate ( ) ) ;\nuint _banance = IERC20 ( usdx ) . balanceOf ( address (t h i s ) ) ;\ni f( _totalAmount > _banance )\nreturn *1∗i n t( _totalAmount . sub ( _banance ) ) ;\n\nreturn i n t ( _banance . sub ( _totalAmount ) ) ;\n}",
+            "link": null,
+            "description": "In USR contract, equity()could be used to retrieve the current contract debts. However, the variable\n_banance for keeping the balance of USDx is spelled wrong.\n18/31 PeckShield Audit Report #: 2020-05Conﬁdential\nListing 3.12: contracts/USR.sol",
+            "severity": "Informational",
+            "tag": "Bad Coding Practices [13]",
+            "recommendation": "",
+            "status": "ues, Status Codes [16]"
+        },
+        {
+            "title": "Flawed Fee Calculation",
+            "code": "",
+            "link": null,
+            "description": "Indraw()and exit(), we noticed that originationFee is used to calculate the amount that the user\nneeds to pay for management fee. However, USR does not consider the time keeping the user’s digital\nassets in fee calculation. Instead, only a portion of USDx or USR tokens are kept as an one-time\npayment when the user is withdrawing USDx out.",
+            "severity": "Low",
+            "tag": "Business Logics[15]",
+            "recommendation": "",
+            "status": "ues, Status Codes [16]"
+        },
+        {
+            "title": "Missing Drip in setInterestRate()",
+            "code": "",
+            "link": null,
+            "description": "In USR, the exchangeRate is the global variable which represents the amount of USDx required to\nexchange for one USR token. For example, when an user pays in 100 USDx,100\nexchangeRateof USR\ntokens would be minted and transferred to the user. Since the system pays interets to users based on\ntime, the exchangeRate keeps increasing by exchangeRate .interestRate /twhere trepresents number\nof seconds since the USR smart contract is initialized ( drip()function). However, the interestRate\ncould be updated by setInterestRate() , which results in wrong exchangeRate calculation.\nFor example, someone calls drip()at the t= 100and the t= 106respectively. If the interestRate\nis not updated during 100< t < 106,exchangeRate106should be exchangeRate100.interestRate /6.\nIfinterestRate is updated to interestRateNEWatt= 105, the current implementation generates\nexchangeRate106=exchangeRate100 .interestRateNEW /6. But, based on the business logic,\nexchangeRate106should be exchangeRate100 .interestRate /5 .interestRateNEW /.",
+            "severity": "Medium",
+            "tag": "",
+            "recommendation": "",
+            "status": "ues, Status Codes [16]"
+        },
+        {
+            "title": "Missing Assertion Messages",
+            "code": "function upgradeToAndCall ( address newImplementation , bytes c a l l d a t a data )payable\n_upgradeTo ( newImplementation ) ;\n(bool s uc c es s , ) = address (t h i s ) .c a l l .value (msg.value ) (data ) ;\nrequire ( s u c c e s s ) ;\n// require ( address ( this ). call . value ( msg . value )( data ));\n}",
+            "link": null,
+            "description": "InupgradeToAndCall() , the requirestatement in line 118does not provide enough information (i.e.,\nno assertion message).\nexternal ifAdmin {\n20/31 PeckShield Audit Report #: 2020-05Conﬁdential\nListing 3.14: contracts/USRProxy.sol",
+            "severity": "Informational",
+            "tag": "Bad Coding Practices [13]",
+            "recommendation": "",
+            "status": "ues, Status Codes [16]"
+        },
+        {
+            "title": "Missing Owner Check in transferOwnership()",
+            "code": "/**\n* @dev Transfers ownership of the contract to a new account (‘ newOwner_ ‘).\n* Can only be called by the current owner .\n*/\nfunction t r a n s f e r O w n e r s h i p ( address _newOwner) external onlyOwner {\nrequire (_newOwner != owner , \" transferOwnership : the same owner .\" ) ;\npendingOwner = _newOwner ;\n}",
+            "link": null,
+            "description": "In Ownable contract, the transferOwnership() function does not validate the _newOwner against the\npendingOwner , which is a waste of gas.\nListing 3.16: contracts/ library /Ownable.sol",
+            "severity": "Informational",
+            "tag": "",
+            "recommendation": "",
+            "status": "ues, Status Codes [16]"
+        },
+        {
+            "title": "Other Suggestions",
+            "code": "/**\n* @dev Transfers ownership of the contract to a new account (‘ newOwner_ ‘).\n* Can only be called by the current owner .\n*/\nfunction t r a n s f e r O w n e r s h i p ( address _newOwner) external onlyOwner {\nrequire (_newOwner != owner , \" transferOwnership : the same owner .\" ) ;\npendingOwner = _newOwner ;\n}",
+            "link": null,
+            "description": "In Ownable contract, the transferOwnership() function does not validate the _newOwner against the\npendingOwner , which is a waste of gas.\nListing 3.16: contracts/ library /Ownable.sol",
+            "severity": "",
+            "tag": "",
+            "recommendation": "",
+            "status": "ues, Status Codes [16]"
+        }
+    ]
+}

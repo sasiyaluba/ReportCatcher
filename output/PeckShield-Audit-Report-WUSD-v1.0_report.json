@@ -1,0 +1,37 @@
+{
+    "audit_report_name": "",
+    "project_vuln_github": "https://github.com/witbub/wusd-peckshield.git/commit/45ec073",
+    "project_fixed_github": "",
+    "findings": [
+        {
+            "title": "Revisited deregister() Logic in Frontender",
+            "code": "function deregister () external nonReentrant\n{\n_isUnwrapped ();\nrequire ( _registered ( msg . sender ), \"! registered \");\nuint256 creditless = IGlove ( _GLOVE ). creditlessOf ( msg. sender );\n/**\n* made equivalent to epoch size in Glove .sol where epoch = 100 K units\n*\n*\n* simply : min ((( referrals / 100 K) * 100) %, 100%) ; % is in basis point in code\n*/\nuint256 credits = _percent ( creditless , Math . min (( _referred [ msg . sender ] / 100 _000e18 )\n_referred [ msg . sender ] = 0;\n// burns any uncredited GLO\nIGlove ( _GLOVE ). burn ( msg . sender , creditless - credits );\nIGlove ( _GLOVE ). creditize ( msg . sender , credits );\nemit Deregister ( msg . sender );\n}",
+            "link": null,
+            "description": "The WUSDprotocol has a Frontender contract, which is designed to keep track of active frontend\nreferrals. While examining the related referrer registration/de-registration logic, we notice current\nreferrer de-registration implementation needs to be revised.\nTo elaborate, we show below the related deregister() routine. As the name indicates, this routine\nis used to de-register a current referrer. It comes to our attention that the credit calculation of the\nde-registered referrer needs to be computed as _percent(creditless, Math.min((_referred[msg.sender\n] / 100_000e18)* 100_00, 100_00)) instead of the current _percent(creditless, Math.min((_referred\n[msg.sender] / 100_000e18)* 100, 100_00)) (line 118). The reason is the intended 100~is encoded\nas100_00, not 100.\n11/16 PeckShield Audit Report #: 2023-077Public\n* 100 , 100 _00));\nListing 3.1: Frontender::deregister()",
+            "severity": "Low",
+            "tag": "Coding Practices [5]",
+            "recommendation": "Recommendation Revisetheaboveroutinetoproperlycomputethecreditsofthede-registered\nreferrer.",
+            "status": "Status The issue has been resolved as the team conﬁrms it is part of the design."
+        },
+        {
+            "title": "Improved _transferCredits() Logic in Glove",
+            "code": "function _transferCredits ( address from , address to , uint256 amount ) internal\n{\nuint256 credit = _credit [ from ]; // credit of sender\nbool senderIsCreditor = hasRole ( CREDITOR_ROLE , from );\nbool recipientIsCreditor = hasRole ( CREDITOR_ROLE , to);\nif (! senderIsCreditor && ! recipientIsCreditor )\n{\nrequire ( credit >= amount , \" GLO : amount > credit \");\n}\n_credit [ from ] = credit > amount ? credit - amount : 0;\nif ( senderIsCreditor recipientIsCreditor )\n{\n_credit [to] += amount ;\n}\nelse if ( from == tx. origin )\n{\n_credit [to] += ( _balance [to] > amount ? amount : (( amount * 99 _00) / 100 _00 ));\n}\n}",
+            "link": null,
+            "description": "The utility credit token Gloveis the incentive token that can be earned for wrapping and running a\nfrontend. In the process of examining the credit-transfering logic, we notice the current implemen-\ntation can be improved.\nSpeciﬁcally, we show below the related _transferCredits() routine. It has a speciﬁc design in\nadjusting the credit balance of both sender and receiver. In particular, if both sender and receiver\nare not creditors, there is a further check if (from == tx.origin) (line 164), which considers ‘sender\n‘ = ‘from‘ = msg.sender (line 164). Note that the statement of ‘from‘ = msg.sender may not always\nhold in the transferFrom() case.\n12/16 PeckShield Audit Report #: 2023-077Public\nListing 3.2: Glove::_transferCredits()",
+            "severity": "Low",
+            "tag": "Business Logic [6]",
+            "recommendation": "Recommendation Revisit the above routine to ensure the EOA-related check is part of the\nintended design.",
+            "status": "Status The issue has been resolved as the team conﬁrms it is part of the design."
+        },
+        {
+            "title": "Trust Issue of Admin Keys",
+            "code": "// mints ‘amount ‘ tokens to ‘account ‘ with full credit\nfunction mint ( address account , uint256 amount ) external\n{\n_mint ( account , amount );\n_creditize ( account , amount );\n}\n\n// mints ‘amount ‘ tokens to ‘account ‘ but with 0 credit\nfunction mintCreditless ( address account , uint256 amount ) external\n{\n_isCreditor ();\n\n\n_mint ( account , amount );\n}\n\n// grants ‘amount ‘ credit to ‘account ‘\nfunction creditize ( address account , uint256 amount ) external returns ( bool )\n{\n_creditize ( account , amount );\n\n\nreturn true ;\n}\n\n// seizes ‘amount ‘ credit from ‘account ‘\nfunction decreditize ( address account , uint256 amount ) external returns ( bool )\n{\n_decreditize ( account , amount );\n\n\nreturn true ;\n}",
+            "link": null,
+            "description": "In the WUSDprotocol, there is a privileged account with the DEFAULT_ADMIN_ROLE role that plays a\ncritical role in governing and regulating the system-wide operations (e.g., parameter setting and role\nassignment). It also has the privilege to control or govern the ﬂow of assets managed by this protocol.\nOur analysis shows that the privileged account needs to be scrutinized. In the following, we examine\nthe privileged account and their related privileged accesses in current contracts.\n13/16 PeckShield Audit Report #: 2023-077Public\nListing 3.3: Example Privileged Operations in the GloveContract\nWe emphasize that the privilege assignment may be necessary and consistent with the protocol\ndesign. However, it is worrisome if the privileged account is not governed by a DAO-like structure.\nNote that a compromised account would allow the attacker to modify a number of sensitive system\nparameters, which directly undermines the assumption of the protocol design.",
+            "severity": "Low",
+            "tag": "Security Features [4]",
+            "recommendation": "Recommendation Promptly transfer the privileged account to the intended DAO-like governance\ncontract. All changed to privileged operations may need to be mediated with necessary timelocks.\nEventually, activate the normal on-chain community-based governance life-cycle and ensure the in-\ntended trustless nature and high-quality distributed governance.",
+            "status": "Status This issue has been conﬁrmed. The team plans to revoke the permission after the"
+        }
+    ]
+}

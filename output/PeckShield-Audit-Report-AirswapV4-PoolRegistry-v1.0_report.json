@@ -1,0 +1,27 @@
+{
+    "audit_report_name": "",
+    "project_vuln_github": "https://github.com/airswap/airswap-protocols.git/commit/197434e",
+    "project_fixed_github": "https://github.com/airswap/airswap-protocols.git/commit/371bce4",
+    "findings": [
+        {
+            "title": "Suggested Use of Named Constant in Pool::calculate()",
+            "code": "function calculate (\nuint256 _value ,\naddress _token\n) public view override returns ( uint256 ) {\nuint256 _balance = IERC20 ( _token ). balanceOf ( address ( this ));\nuint256 _divisor = ( uint256 (10) ** scale ) + _value ;\nreturn ( max * _value * _balance ) / _divisor / 100;\n}",
+            "link": null,
+            "description": "The AirSwapprotocol has a built-in Poolcontract that creates a withdrawable token pool. While\nexamining the logic to calculate the token amount for the given value, we notice a minor improvement\nthat may be made to enrich the code readability.\nInthefollowing, weshowbelowtherelated calculate() routine. Wenoticetheﬁnaltokenamount\nis computed as (max * _value * _balance)/ _divisor / 100 (line 183), which may be improved as (\nmax * _value * _balance)/ _divisor / MAX_PERCENTAGE) . In other words, the constant value of 100is\nsuggested to use the named constant MAX_PERCENTAGE .\nListing 3.1: Pool::calculate()",
+            "severity": "Informational",
+            "tag": "Coding Practices [4]",
+            "recommendation": "Recommendation Improve the above calculate() logic with the use of named constant for\nimproved readability.",
+            "status": "Status This issue has been conﬁrmed. resolved in the following commit: 371bce4."
+        },
+        {
+            "title": "Trust Issue of Admin Keys",
+            "code": "function drainTo (\naddress [] calldata _tokens ,\naddress _dest\n) external override onlyOwner {\nfor ( uint256 i = 0; i < _tokens . length ; i ++) {\nuint256 _bal = IERC20 ( _tokens [i]). balanceOf ( address ( this ));\nIERC20 ( _tokens [i]). safeTransfer (_dest , _bal );\n}\nemit DrainTo ( _tokens , _dest );\n}\n/**\n* @notice Set withdrawal scale\n* @param _scale uint256 scale to calculate withdrawal amount\n* @dev Only owner\n*/\nfunction setScale ( uint256 _scale ) external override onlyOwner {\nif ( _scale > MAX_SCALE ) revert ScaleTooHigh ( _scale );\nscale = _scale ;\nemit SetScale ( scale );\n}",
+            "link": null,
+            "description": "In the audited Poolcontract, there is a privileged owneraccount that plays a critical role in governing\nand regulating the contract-wide operations (e.g., parameter setting and fund recovery). It also has\nthe privilege to regulate or govern the ﬂow of assets within the protocol. In the following, we show\nrepresentative privileged operations in the Poolcontract.\nListing 3.2: Example Privileged Operations in Pool\nWe emphasize that the privilege assignment with various protocol contracts is necessary and\nrequired for proper protocol operations. It will be worrisome if the owneris not governed by a DAO-like\nstructure. Note that a compromised owneraccount would allow the attacker to invoke the above\ndrainTo() routine to steal funds in current protocol, which directly undermines the assumption of the\nAirSwapprotocol.",
+            "severity": "Medium",
+            "tag": "Security Features [3]",
+            "recommendation": "Recommendation Promptly transfer the privileged account to the intended DAO-like governance\ncontract. All changed to privileged operations may need to be mediated with necessary timelocks.\n12/15 PeckShield Audit Report #: 2023-202Public\nEventually, activate the normal on-chain community-based governance life-cycle and ensure the in-\ntended trustless nature and high-quality distributed governance.",
+            "status": "Status This issue has been conﬁrmed and partially mitigated with a multi-sig account to"
+        }
+    ]
+}

@@ -1,0 +1,47 @@
+{
+    "audit_report_name": "",
+    "project_vuln_github": "https://github.com/ZephyrETH/hacken-whiterock.git/commit/62a9a40",
+    "project_fixed_github": "",
+    "findings": [
+        {
+            "title": "Revisited _maxWalletSize Enforcement in White/arbWhite",
+            "code": "function _transfer ( address from , address to , uint256 amount ) private {\nrequire ( from != address (0) , \" ERC20 : transfer from the zero address \");\nrequire (to != address (0) , \" ERC20 : transfer to the zero address \");\nuint256 taxAmount = 0;\nif ( from != owner () && to != owner ()) {\nrequire (! blacklisted [ from ] && ! blacklisted [to ]);\nif ( from != customGatewayAddress && to != customGatewayAddress ) {\ntaxAmount = amount . mul ( tax ). div (100) ;\n\nif ( from == uniswapV2Pair && to != address ( uniswapV2Router ) && !\nrequire ( balanceOf (to) + amount <= _maxWalletSize , \" Exceeds the\n}\n}\n}\n\n_balances [ from ] = _balances [ from ]. sub ( amount );\n_balances [to] = _balances [to ]. add ( amount .sub ( taxAmount ));\n\nemit Transfer (from , to , amount . sub ( taxAmount ));\nif ( taxAmount > 0) {\n_balances [ address ( this )] = _balances [ address ( this )]. add( taxAmount );\nemit Transfer (from , address ( this ), taxAmount );\n}\n}",
+            "link": null,
+            "description": "To facilitate the token decentralization, the WhiteRock protocol has a key parameter _maxWalletSize ,\nwhich enforces the maximum holding balance for each individual wallet. In the process of examining\nthe enforcement of this speciﬁc parameter, we notice current logic may need to revisit.\nTo elaborate, we show below the _transfer() function. As the name indicates, this function\nimplements the basic transfer functionality with necessary fee charged, except for excluded entities\n(e.g., owner, gateway and router). However, the enforcement of _maxWalletSize can be validated at\nthe end of the function, not with the pre-condition when the token is being sold (line 265).\n_isExcludedFromFee [to ]) {\nmaxWalletSize .\");\n12/18 PeckShield Audit Report #: 2024-290Public\nListing 3.1: White::_transfer()",
+            "severity": "Low",
+            "tag": "Business Logic [6]",
+            "recommendation": "Recommendation Revise the above logic to properly enforce the _maxWalletSize argument.",
+            "status": "Status This issue has been ﬁxed in the following commit: 5d82b39."
+        },
+        {
+            "title": "Improved Validation of Protocol Parameters",
+            "code": "function updateFee ( uint256 tax_ ) external onlyOwner {\ntax = tax_ ;\n}\n...\nfunction updateMaxWalletSize ( uint256 maxWalletSize_ ) external onlyOwner {\n_maxWalletSize = maxWalletSize_ ;\n}",
+            "link": null,
+            "description": "DeFiprotocolstypicallyhaveanumberofsystem-wideparametersthatcanbedynamicallyconﬁgured\non demand. The WhiteRock protocol is no exception. Speciﬁcally, if we examine the Whitecontract, it\nhas deﬁned a number of protocol-wide risk parameters, such as taxand _maxWalletSize (Section 3.1).\nIn the following, we show the corresponding routines that allow for their changes.\nListing 3.2: White::updateFee() and White::updateMaxWalletSize()\nThese parameters deﬁne various aspects of the protocol operation and maintenance and need\nto exercise extra care when conﬁguring or updating them. Our analysis shows the update logic on\nthese parameters can be improved by applying more rigorous sanity checks. Based on the current\nimplementation, current updateFee() can be improved by further enforcing the following requirement,\ni.e., require( tax_ <= 100, \"Exceeds max tax fee.\"); .\n13/18 PeckShield Audit Report #: 2024-290Public",
+            "severity": "Low",
+            "tag": "Coding Practices [5]",
+            "recommendation": "Recommendation Validate any changes regarding these system-wide parameters to ensure\nthey fall in an appropriate range.",
+            "status": "Status This issue has been ﬁxed in the following commit: 5d82b39."
+        },
+        {
+            "title": "Improved Constructor Logic in White/arbWhite",
+            "code": "function initialize () public initializer {\ntax = 0;\n_maxWalletSize = _tTotal . div (50) ;\n__Ownable_init ();\n_taxWallet = payable ( _msgSender ());\n_balances [ _msgSender ()] = 1;\n_isExcludedFromFee [ owner ()] = true ;\n_isExcludedFromFee [ address ( this )] = true ;\n_isExcludedFromFee [ _taxWallet ] = true ;\n_name = unicode \" WhiteRock \";\n_symbol = \" WHITE \";\nemit Transfer ( address (0) , _msgSender () , 1);\n}",
+            "link": null,
+            "description": "To facilitate possible future upgrade, the arbWhite contract is instantiated as a proxy with actual\nlogic contracts in the backend. While examining the related contract construction and initialization\nlogic, we notice current construction can be improved.\nIn the following, we shows its initialization routine. We notice its constructor does not have any\npayload. With that, it can be improved by adding the following statement, i.e., _disableInitializers\n();. Note this statement is called in the logic contract where the initializer is locked. Therefore any\nuser will not able to call the initialize() function in the state of the logic contract and perform any\nmalicious activity. Note that the proxy contract state will still be able to call this function since the\nconstructor does not eﬀect the state of the proxy contract.\nListing 3.3: arbWhite::initialize()\n14/18 PeckShield Audit Report #: 2024-290Public\nMoreover, the above initialize() routine can be improved by also initializing the inherited con-\ntract UUPSUpgradeable with the call of __UUPSUpgradeable_init() .",
+            "severity": "Low",
+            "tag": "Coding Practices [5]",
+            "recommendation": "Recommendation Improve the above-mentioned constructor routine in aﬀected contracts.",
+            "status": "Status This issue has been ﬁxed in the following commit: 5d82b39."
+        },
+        {
+            "title": "Trust Issue of Admin Keys",
+            "code": "function updateFee ( uint256 tax_ ) external onlyOwner {\ntax = tax_ ;\n}\n\nfunction updateName ( string memory name_ ) external onlyOwner {\n_name = name_ ;\n}\n\nfunction updateSymbol ( string memory symbol_ ) external onlyOwner {\n_symbol = symbol_ ;\n}\n\nfunction setArbitrumGateway ( address address_ ) external onlyOwner {\ncustomGatewayAddress = address_ ;\n}\n\nfunction setArbitrumRouter ( address address_ ) external onlyOwner {\nrouterAddress = address_ ;\n}\n\nfunction withdrawETH ( uint256 amount ) external onlyOwner {\n_taxWallet . transfer ( amount );\n}\n\nfunction withdrawTokens () external onlyOwner {\nIERC20 ( address ( this )). transfer ( msg. sender , balanceOf ( address ( this )));\n}",
+            "link": null,
+            "description": "In the WhiteRock Finance protocol, there is a privileged owneraccount that plays a critical role in\ngoverning and regulating the system-wide operations (e.g., conﬁgure parameters and pause/unpause\nthe protocol). It also has the privilege to control or govern the ﬂow of assets managed by this\nprotocol. Our analysis shows that the privileged account needs to be scrutinized. In the following,\nwe examine the privileged account and their related privileged accesses in current contracts.\n15/18 PeckShield Audit Report #: 2024-290Public\nListing 3.4: Example Privileged Functions in the WhiteContract\nIf the privileged owneraccount is managed by a plain EOA account, this may be worrisome and\nposecounter-partyrisktotheexchangeusers. Amulti-sigaccountcouldgreatlyalleviatethisconcern,\nthough it is still far from perfect. Speciﬁcally, a better approach is to eliminate the administration key\nconcern by transferring the role to a community-governed DAO. In the meantime, a timelock-based\nmechanism can also be considered as mitigation.\nMoreover, it should be noted that current contracts have the support of being deployed behind\na proxy. And there is a need to properly manage the proxy-admin privileges as they fall in this trust\nissue as well.",
+            "severity": "Medium",
+            "tag": "Security Features [4]",
+            "recommendation": "Recommendation Promptly transfer the privileged account to the intended DAO-like governance\ncontract. All changed to privileged operations may need to be mediated with necessary timelocks.\nEventually, activate the normal on-chain community-based governance life-cycle and ensure the in-\ntended trustless nature and high-quality distributed governance.",
+            "status": "Status This issue has been mitigated as the team has conﬁrmed that these privileged functions"
+        }
+    ]
+}

@@ -1,0 +1,27 @@
+{
+    "audit_report_name": "",
+    "project_vuln_github": "https://github.com/airswap/airswap-protocols.git/commit/6e1ebcf",
+    "project_fixed_github": "https://github.com/airswap/airswap-protocols.git/commit/6a49ad2",
+    "findings": [
+        {
+            "title": "Improved Order Validation Logic in SwapERC20",
+            "code": "function check (\naddress senderWallet ,\nuint256 nonce ,\nuint256 expiry ,\naddress signerWallet ,\naddress signerToken ,\nuint256 signerAmount ,\naddress senderToken ,\nuint256 senderAmount ,\nuint8 v,\nbytes32 r,\nbytes32 s\n) public view returns ( uint256 , bytes32 [] memory ) {\nbytes32 [] memory errors = new bytes32 []( MAX_ERROR_COUNT );\nOrderERC20 memory order ;\nuint256 errCount ;\norder . nonce = nonce ;\norder . expiry = expiry ;\norder . signerWallet = signerWallet ;\norder . signerToken = signerToken ;\norder . signerAmount = signerAmount ;\norder . senderToken = senderToken ;\norder . senderAmount = senderAmount ;\norder .v = v;\norder .r = r;\norder .s = s;\norder . senderWallet = senderWallet ;\naddress signatory = ecrecover (\n_getOrderHash (\norder .nonce ,\norder . expiry ,\norder . signerWallet ,\norder . signerToken ,\norder . signerAmount ,\norder . senderWallet ,\norder . senderToken ,\norder . senderAmount\n),\norder .v,\norder .r,\norder .s\n);\nif ( signatory == address (0)) {\nerrors [ errCount ] = \" SignatureInvalid \";\nerrCount ++;\n}\n...\n}",
+            "link": null,
+            "description": "In the audited SwapERC20 contract, there is a helper routine check()that is designed to checks the\ngiven order and returns list of errors. Our analysis this helper routine can be improved to add the\nchainidcheck as well.\nTo elaborate, we show below the related check()routine. By validating the given order, this\nroutine returns a tuple of error count as well as bytes32[] memory array of error messages. And the\nvalidation can be improved by also checking possible chainidchange. In other words, we suggest to\nadd the following check logic: if (DOMAIN_CHAIN_ID != block.chainid) .\n11/15 PeckShield Audit Report #: 2023-225Public\nListing 3.1: SwapERC20::check()",
+            "severity": "Low",
+            "tag": "Business Logic [4]",
+            "recommendation": "Recommendation Improve the above check()logic to include the chainidchange check.",
+            "status": "Status This issue has been resolved in the following commit: 6a49ad2."
+        },
+        {
+            "title": "Suggested Use of Named Constant in",
+            "code": "function calculateDiscount (\nuint256 stakingBalance ,\nuint256 feeAmount\n) public view returns ( uint256 ) {\nuint256 divisor = ( uint256 (10) ** rebateScale ) + stakingBalance ;\nreturn ( rebateMax * stakingBalance * feeAmount ) / divisor / 100;\n}",
+            "link": null,
+            "description": "The AirSwapprotocol has a built-in SwapERC20 contract that allows for atomic ERC20token swap. While\nexamining the logic to calculate the discount from the swap fee, we notice a minor improvement that\nmay be made to enrich the code readability.\nIn the following, we show below the related calculateDiscount() routine. We notice the ﬁnal dis-\ncount amount is computed as (rebateMax * stakingBalance * feeAmount)/ divisor / 100 (line 554),\nwhichmaybeimprovedas (rebateMax * stakingBalance * feeAmount)/ divisor / MAX_PERCENTAGE) . In\nother words, the constant value of 100is suggested to use the named constant MAX_PERCENTAGE .\nListing 3.2: SwapERC20::calculateDiscount()",
+            "severity": "Informational",
+            "tag": "Coding Practices [3]",
+            "recommendation": "Recommendation Improvetheabove calculateDiscount() logicwiththeuseofnamedconstant\nfor improved readability.",
+            "status": "Status This issue has been resolved in the following commit: 2f9c095."
+        }
+    ]
+}

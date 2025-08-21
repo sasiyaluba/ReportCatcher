@@ -1,0 +1,37 @@
+{
+    "audit_report_name": "",
+    "project_vuln_github": "https://github.com/creatorbid/smart-contracts.git/commit/bf5fd22",
+    "project_fixed_github": "",
+    "findings": [
+        {
+            "title": "Revisited Claim-Handling Logic in BIDDistributor",
+            "code": "function _handleClaim ( Claim calldata _claim ) private {\nif ( _claim . proof . length == 0) revert InvalidProof ();\nif (! agentKeyCard . isAgentKey ( _claim .ak)) revert Errors . InvalidAddress ();\nif ( _claim . amount == 0) revert Errors . InvalidAmount ();\nDistribution storage distribution = _distributions [ _claim .cid ];\nif ( distribution . amount == 0) revert Errors . Unavailable ();\nif ( hasClaimed [ _msgSender () ][ _claim . cid ][ _claim .ak ]) revert AlreadyClaimed ();\nbytes32 leaf = keccak256 ( abi. encodePacked ( _msgSender () , _claim .ak , _claim . amount\nbool isValidProof = MerkleProof . verifyCalldata ( _claim .proof , distribution .root ,\nif (! isValidProof ) revert InvalidProof ();\nhasClaimed [ _msgSender () ][ _claim . cid ][ _claim .ak] = true ;\n}",
+            "link": null,
+            "description": "The Creator.Bid protocolhasautilitytoken( BID)anditsdistributionismanagedviathe BIDDistributor\ncontract. While examining the related token distribution logic, we notice current implementation\ncan be improved to claim distributed tokens.\nIn the following, we show the implementation of the related _handleClaim() routine. As the name\nindicates, this routine is used to handle user claims. It comes to our attention that each claim cidhas\nanamountstate to keep track of the available amount for distribution and this amountis not updated\nafter each claim is successfully handled. With that, we suggest to add the following statement, i.e.,\ndistribution.amount -= _claim.amount .\n));\nleaf );\nListing 3.1: BIDDistributor::_handleClaim()\n11/16 PeckShield Audit Report #: 2024-215Public",
+            "severity": "Low",
+            "tag": "Business Logic [6]",
+            "recommendation": "Recommendation Improve the above-mentioned routine to timely update the distribution\namount so that the contract always maintains the latest available amount for distribution.",
+            "status": "Status This issue has been resolved in the following commit: 3fe8106."
+        },
+        {
+            "title": "Redundant Code/State Removal in AKEndorsement",
+            "code": "contract AKEndorsement is Ownable {\nusing SafeERC20 for IERC20 ;\n\nstruct Cooldown {\naddress ak;\nuint96 amount ;\nuint64 claimableAt ;\n}\n\nuint64 private constant TWO_WEEKS = uint64 (14 days );\nIERC20 public immutable bid ;\naddress public immutable bidDistributor ;\nAgentKeyCard public immutable agentKeyCard ;\n...\n}",
+            "link": null,
+            "description": "The Creator.Bid protocolmakesgooduseofanumberofreferencecontracts, suchas ERC20,SafeERC20\n,MerkleProof , and Ownable, to facilitate its code implementation and organization. For example, the\nBIDDistributor smart contract has so far imported at least four reference contracts. However, we\nobserve the inclusion of certain unused code or the presence of unnecessary redundancies that can\nbe safely removed.\nSpeciﬁcally, if we examine closely the AKEndorsement contract, it inherits from a parent Ownable\ncontract. However, this AKEndorsement contract does not have any privileged functions that require\nthe owner-based caller veriﬁcation. With that, the Ownableinheritance can be removed.\nListing 3.2: The AKEndorsement Contract",
+            "severity": "Informational",
+            "tag": "Coding Practices [5]",
+            "recommendation": "Recommendation Consider the removal of the redundant state (or code) with a simpliﬁed,\nconsistent implementation.\n12/16 PeckShield Audit Report #: 2024-215Public",
+            "status": "Status This issue has been resolved in the following commit: 3fe8106."
+        },
+        {
+            "title": "Trust Issue of Admin Keys",
+            "code": "function setEndorsementContract ( AKEndorsement _endorsement ) external onlyOwner {\nif ( address ( endorsement ) != address (0) ) revert Errors . Unavailable ();\nif ( address ( _endorsement ) == address (0)) revert Errors . InvalidAddress ();\nendorsement = _endorsement ;\nemit EndorsementContractUpdated ( address ( _endorsement ));\n}\n\n/**\n* @notice Set the distributor address\n* @param _account Distributor address\n* @param _isDistributor True - Set as a distributor , False - Set it to no longer be\n*/\nfunction setDistributor ( address _account , bool _isDistributor ) external onlyOwner {\nif ( _account == address (0) ) revert Errors . InvalidAddress ();\nif ( isDistributor [ _account ] == _isDistributor ) revert Errors . Unavailable ();\nisDistributor [ _account ] = _isDistributor ;\nemit UpdatedDistributors ( _account , _isDistributor );\n}",
+            "link": null,
+            "description": "In the Creator.Bid protocol, there is a privileged account ownerthat plays a critical role in governing\nand regulating the system-wide operations (e.g., parameter setting and role assignment). It also has\nthe privilege to control or govern the ﬂow of assets managed by this protocol. Our analysis shows that\nthe privileged account needs to be scrutinized. In the following, we examine the privileged account\nand related privileged accesses in current contracts.\na distributor\nListing 3.3: Example Privileged Functions in BIDDistributor\nWe understand the need of the privileged functions for proper contract operations, but at the\nsame time the extra power to these privileged accounts may also be a counter-party risk to the\ncontract users. Therefore, we list this concern as an issue here from the audit perspective and highly\nrecommend making these privileges explicit or raising necessary awareness among protocol users.",
+            "severity": "Low",
+            "tag": "Security Features [4]",
+            "recommendation": "Recommendation Make the privileges explicit to the protocol users.\n13/16 PeckShield Audit Report #: 2024-215Public",
+            "status": "Status This issue has been mitigated as the team conﬁrms the use of a multi-sig to manage"
+        }
+    ]
+}
